@@ -1,0 +1,952 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=3iskk.xyz&sz=%size%",
+        "fileHash": "sha256-3f958c9cf8a2963fdf415bcfe99203403c0ded614b1f3f9ae34e0f50c826d3d6",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 750122,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 5,
+        "internalName": "3isk",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/3isk.cs3",
+        "name": "3isk"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=asia2tv.com&sz=%size%",
+        "fileHash": "sha256-04be466e1def8a80ed513dc75c4d467cc7c78aa20e19de1401a262efedcd5b5d",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 748026,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Asia Drama"
+        ],
+        "version": 4,
+        "internalName": "Aia2tv",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Aia2tv.cs3",
+        "name": "Aia2tv"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=ak.sv&sz=%size%",
+        "fileHash": "sha256-45235307ba69753c9547335e26ff019765108959fd488b4994d3356d02cfdf40",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 750588,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 7,
+        "internalName": "AkwamProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/AkwamProvider.cs3",
+        "name": "AkwamProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=anime3rb.com&sz=%size%",
+        "fileHash": "sha256-08394d8b2154c4ae36588b26b53107b24d290a636560e29b7bb15d74eaf48541",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 769336,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Anim3rb",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Anim3rb.cs3",
+        "name": "Anim3rb"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=3iskk.xyz&sz=%size%",
+        "fileHash": "sha256-072372e13b90355391f6e429c4a0a0e0dccaf513dd86424439437ba17fc2446c",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 748018,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 4,
+        "internalName": "Anime4up",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Anime4up.cs3",
+        "name": "Anime4up"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animeiat.tv&sz=%size%",
+        "fileHash": "sha256-5fa7f55ff51b21b0581425077b14881fbbc2855c6ea2896ce31bc7146d61f7b7",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 752579,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Animeiat",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Animeiat.cs3",
+        "name": "Animeiat"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animerco.com&sz=%size%",
+        "fileHash": "sha256-d633684c5cadc2f6bfefc9bf9cb911a2df432fd984da6edc64651aadafbc2316",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 782440,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Animerco",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Animerco.cs3",
+        "name": "Animerco"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animewitcher.net&sz=%size%",
+        "fileHash": "sha256-b5c1db6ce2ebaf8181d817ac9e2af674bfe47c87901081ff8e016e38f88ccf52",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 764416,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Animewitcher",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Animewitcher.cs3",
+        "name": "Animewitcher"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=arabseed.show&sz=%size%",
+        "fileHash": "sha256-78a6fb2c8b172871c6abc02b4f65fbdb99be35fa4848977e11477ddd41d73017",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 760395,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 12,
+        "internalName": "ArabSeedProviderV4",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/ArabSeedProviderV4.cs3",
+        "name": "ArabSeedProviderV4"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=arabseed.wine&sz=%size%",
+        "fileHash": "sha256-1dd15395cc4a5c3e3cd869777517e61283b511b68f0df248e4476f441cf92b39",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 760495,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 5,
+        "internalName": "ArabSeedWineProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/ArabSeedWineProvider.cs3",
+        "name": "ArabSeedWineProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=amd.brstej.com&sz=%size%",
+        "fileHash": "sha256-387ef9955988c19635c896ac4f65c0a52dfed752faa76834b7dcb20542bc57a8",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 759506,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 9,
+        "internalName": "BristegeProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/BristegeProvider.cs3",
+        "name": "BristegeProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=cimaa4u.live&sz=%size%",
+        "fileHash": "sha256-31ce6992fc26d1e01324dae5433a36b83b91c7a016cabee92266905c33ca6ca1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 752922,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Cima4uProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Cima4uProvider.cs3",
+        "name": "Cima4uProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=ciimaclub.club&sz=%size%",
+        "fileHash": "sha256-0ecc7fb6db45e561e42f4ffc65f89b89934029529d3be89f3d5231eec74ff30e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 742798,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "CimaClub",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/CimaClub.cs3",
+        "name": "CimaClub"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=cimaleek.pw&sz=%size%",
+        "fileHash": "sha256-6de0a42b70992b747e0edcc92657195fc3cc2dfac9cfa739c9fb4c37aad3a42d",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 773495,
+        "status": 0,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 8,
+        "internalName": "CimaLeekProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/CimaLeekProvider.cs3",
+        "name": "CimaLeekProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=e.cimalight.co&sz=%size%",
+        "fileHash": "sha256-24dc041a7c4ff95f4518f44fbe9431f14b41a80839fe9c339feacd332e1b747e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 753237,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 4,
+        "internalName": "Cimalight",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Cimalight.cs3",
+        "name": "Cimalight"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=cimanow.cc&sz=%size%",
+        "fileHash": "sha256-4b04d5b0baabc9b4e54bcc2e5b838d2e1a56bf289bf8b0efe47853869cd2b806",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 860222,
+        "status": 0,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 11,
+        "internalName": "CimaNowProviderV2",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/CimaNowProviderV2.cs3",
+        "name": "CimaNowProviderV2"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=www.cimatn.com&sz=%size%",
+        "fileHash": "sha256-eb4d38d206bb4e7322e223a90f22b19dd9ff405845247a08b99905cb845362c0",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 758330,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 4,
+        "internalName": "Cimatn",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Cimatn.cs3",
+        "name": "Cimatn"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=cimawbas.org&sz=%size%",
+        "fileHash": "sha256-244e303ffca75434703c1427a596d7558f041489c9f1560a1d8ef0660827a4f9",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 755937,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC",
+            "Antigravity"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 6,
+        "internalName": "CimawbasProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/CimawbasProvider.cs3",
+        "name": "CimawbasProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dima-toon.com&sz=%size%",
+        "fileHash": "sha256-2e287821c6228209e372ef726bf02dc6f2356b701086de08843dfe01f98659ac",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 745703,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Cartoon",
+            "Anime",
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "dima-toon",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/dima-toon.cs3",
+        "name": "dima-toon"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=egybesttv.click&sz=%size%",
+        "fileHash": "sha256-2c5d4cf37c320ca6baa3039c5f35cdf47c0fc9e60e2c7fa290ebce6ffc2d7fa4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 745393,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 3,
+        "internalName": "EgyBestProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/EgyBestProvider.cs3",
+        "name": "EgyBestProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=egydead.space&sz=%size%",
+        "fileHash": "sha256-f3ae03bdc91ab36f9c84840dfd71ca54fbeb707c8cbe54345b88173836dc9f88",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 754490,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 14,
+        "internalName": "EgyDeadProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/EgyDeadProvider.cs3",
+        "name": "EgyDeadProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=gesseh.com&sz=%size%",
+        "fileHash": "sha256-f01ae98582504de85ad62acb8b3b4c815727e4f1579dd92fa7ad8884965c5544",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 763251,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "eseek",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/eseek.cs3",
+        "name": "eseek"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=laroza.co&sz=%size%",
+        "fileHash": "sha256-10280689185b63272dbeedd77900e46da69954ae9cc7d13f11f275fa1e8b4e0e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 761448,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 10,
+        "internalName": "FaselHDV2Provider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/FaselHDV2Provider.cs3",
+        "name": "FaselHDV2Provider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=fushaar.autos&sz=%size%",
+        "fileHash": "sha256-56a5d825e61643ad3e06d99244c22034d8fdc6bbe8c736706081f73d766b3516",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 742705,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "FushaarProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/FushaarProvider.cs3",
+        "name": "FushaarProvider"
+    },
+    {
+        "iconUrl": "https://bit.ly/jpgairmaxtv",
+        "fileHash": "sha256-9c987e829047a3867839e9e9c465e3f4a7e444c8fa6a78dee40ba0b0f0fc3a34",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 749199,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "LiveTV"
+        ],
+        "version": 8,
+        "internalName": "IPTVProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/IPTVProvider.cs3",
+        "name": "IPTVProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=koora-livehd7.com&sz=%size%",
+        "fileHash": "sha256-1b9679a7ecae43dd8bcee78658603651f5d65c9e1f7463822ac85aeb60523889",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 748435,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Live",
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 5,
+        "internalName": "KooraLiveProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/KooraLiveProvider.cs3",
+        "name": "KooraLiveProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=krmzy.net&sz=%size%",
+        "fileHash": "sha256-2ea6ecd3b10713d9eb0a755857ac1b926ac38efb45559cd9a1d63875a9738c70",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 787313,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 4,
+        "internalName": "Krmzy",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Krmzy.cs3",
+        "name": "Krmzy"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=laroza-tv.bond&sz=%size%",
+        "fileHash": "sha256-9f3e53871e7c93d9ea0f625ef348fb851d5d477c2078646ebad47cdba6efc63e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 749438,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 12,
+        "internalName": "LarozaProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/LarozaProvider.cs3",
+        "name": "LarozaProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=lodynet.com&sz=%size%",
+        "fileHash": "sha256-8dba8d3c4336cc65e3916d4e6cb2bbac027cdb3ed9755e1aede8327057aad22e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 757233,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 3,
+        "internalName": "Lodynet",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Lodynet.cs3",
+        "name": "Lodynet"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=movz.land&sz=%size%",
+        "fileHash": "sha256-de38e30e7d54bfb90210d4509e8de14530f0d1f5eb753d90321e4619e1b1298e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 742317,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "MovizlandProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/MovizlandProvider.cs3",
+        "name": "MovizlandProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=mycima.horse&sz=%size%",
+        "fileHash": "sha256-5b39347d1673629cfab477802eb98eea385f5da5e2f5ba93155c558d832ebe6c",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 746169,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 5,
+        "internalName": "MyCimaCloneProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/MyCimaCloneProvider.cs3",
+        "name": "MyCimaCloneProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=mycima.boo&sz=%size%",
+        "fileHash": "sha256-33433741f2c070d35fcff75a364dfbe0ea6c9232a0c61429298a9df4d4d984e0",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 749350,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "version": 6,
+        "internalName": "MyCimaProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/MyCimaProvider.cs3",
+        "name": "MyCimaProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=ohatv.com&sz=%size%",
+        "fileHash": "sha256-1a1ad306b3f29d6247d3862168298a4f0436136b6f81cf054f8b3d13958e6fad",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 752231,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "Ohatv",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Ohatv.cs3",
+        "name": "Ohatv"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=qfilm.tv&sz=%size%",
+        "fileHash": "sha256-7139155dbdee61eb0199c672ed90ae7099cd147ebdeaefb8b149a65f6e8bc19d",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 744231,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 3,
+        "internalName": "QfilmProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/QfilmProvider.cs3",
+        "name": "QfilmProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=replaymatch.com&sz=%size%",
+        "fileHash": "sha256-424ad88d5bdc153d93b9ace9724d07206b16d1da80316c0c3103fff8ffe561d1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 759275,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "Live"
+        ],
+        "version": 3,
+        "internalName": "Replaymatch",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Replaymatch.cs3",
+        "name": "Replaymatch"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=shahed4u.us&sz=%size%",
+        "fileHash": "sha256-eae99ee0afce4cdc57698be07bca2f139fa96a9a7076df6727c4c8da74af341a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 757529,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "Shahid4u",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Shahid4u.cs3",
+        "name": "Shahid4u"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=syrlive.com&sz=%size%",
+        "fileHash": "sha256-210161280af4c58d6b7b3a60d294a71dc2133202a9466f15dd426d560e07aa54",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 749747,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Live"
+        ],
+        "version": 12,
+        "internalName": "SyriaLiveProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/SyriaLiveProvider.cs3",
+        "name": "SyriaLiveProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=topcinema.cam&sz=%size%",
+        "fileHash": "sha256-5a8e1f67d2d1eec23251af492474f758212be9ffda15401925c406f23f09de99",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 759220,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "Topcinema",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Topcinema.cs3",
+        "name": "Topcinema"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=tuktukhd.com&sz=%size%",
+        "fileHash": "sha256-efd0a08df7a3431d5ce8ecf588608a58498589abb3b7635fa12c532e622a7684",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 761510,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC",
+            "Antigravity"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime"
+        ],
+        "version": 12,
+        "internalName": "TukTukcimaProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/TukTukcimaProvider.cs3",
+        "name": "TukTukcimaProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?tuniflix=tuniflix.io&sz=%size%",
+        "fileHash": "sha256-4c2f39609c8db276a78c9da96b4a2490581f5f4712bd2bdd6f7e3dc8033baefd",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 757807,
+        "status": 0,
+        "language": "ar",
+        "authors": [
+            "Cloudburst",
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Others"
+        ],
+        "version": 2,
+        "internalName": "Tuniflix",
+        "description": "Watch content from tuniflix (tuniflix frontend)",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Tuniflix.cs3",
+        "name": "Tuniflix"
+    },
+    {
+        "iconUrl": "https://famelack.com/assets/favicons/favicon-512.png",
+        "fileHash": "sha256-698908f2ffb920001cc6f8675e5f738a1b97df2e1274e56dea8d4b914029c870",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 746730,
+        "status": 3,
+        "language": "en",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Live",
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "TVgarden",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/TVgarden.cs3",
+        "name": "TVgarden"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=viu.io&sz=%size%",
+        "fileHash": "sha256-d4c6936fe5a269bc3dd1231839995ee032f173148a1e8c786b1c8119c2dfc1f9",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 767765,
+        "status": 0,
+        "language": "ar",
+        "authors": [
+            "Cloudburst",
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Others"
+        ],
+        "version": 2,
+        "internalName": "Viu",
+        "description": "Watch content from viu (viu frontend)",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Viu.cs3",
+        "name": "Viu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=watanflix.com&sz=%size%",
+        "fileHash": "sha256-d9ff1524c234b7ae4f07435a2daccd86d783e25be10d2e9e90764432da6c158e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 777061,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 5,
+        "internalName": "WatanflixProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/WatanflixProvider.cs3",
+        "name": "WatanflixProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=wecima.ac&sz=%size%",
+        "fileHash": "sha256-f9ca684a6c3a3eff81ae703920ee9423fc27498afd466a81a354c04e479b7bcc",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 751886,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarC"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 12,
+        "internalName": "WecimaProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/WecimaProvider.cs3",
+        "name": "WecimaProvider"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=witanime.cyou&sz=%size%",
+        "fileHash": "sha256-767425b213547676b1e49b3785fb67f04da85dab07e46a31c6aaadb7d71fe9ca",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 774650,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Witanime",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/Witanime.cs3",
+        "name": "Witanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=shoot-one.com&sz=%size%",
+        "fileHash": "sha256-e2ebc8585fd66bfaa8ff27274e9b5e12ca73ec0e0df05675282f82875e6bfcd0",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/alyabroudy1/omarC",
+        "fileSize": 749302,
+        "status": 3,
+        "language": "ar",
+        "authors": [
+            "omarflex"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Live"
+        ],
+        "version": 7,
+        "internalName": "YallaShootProvider",
+        "url": "https://raw.githubusercontent.com/alyabroudy1/omarC/builds/YallaShootProvider.cs3",
+        "name": "YallaShootProvider"
+    }
+]
