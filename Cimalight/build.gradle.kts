@@ -1,5 +1,5 @@
 
-version = 2
+version = 3 // Current e.cimalight.co domain and card/player selectors
 
 plugins {
     id("com.android.library")
@@ -35,5 +35,5 @@ cloudstream {
     language = "ar"
     status = 3
     tvTypes = listOf("Movie", "TvSeries")
-    iconUrl = "https://www.google.com/s2/favicons?domain=cimalight.cam&sz=%size%"
+    iconUrl = "https://www.google.com/s2/favicons?domain=e.cimalight.co&sz=%size%"
 }

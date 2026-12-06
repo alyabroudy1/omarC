@@ -1,6 +1,4 @@
 package com.cimalight
-import android.util.Log
-import android.webkit.CookieManager
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
@@ -12,7 +10,7 @@ import org.jsoup.nodes.Element
 class CimaLightProvider : BaseProvider() {
 
     override val providerName get() = "CimaLight"
-    override val baseDomain get() = "r.cimalight.co"
+    override val baseDomain get() = "e.cimalight.co"
     override val githubConfigUrl get() = ""
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
 
@@ -20,80 +18,20 @@ class CimaLightProvider : BaseProvider() {
         return CimaLightParser()
     }
 
-    private val TAG = "CimaLightLog"
-
     override val userAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36"
 
     override val mainPage = mainPageOf(
-        "$mainUrl/main16" to "الرئيسية",
+        "$mainUrl/" to "الرئيسية",
         "$mainUrl/movies.php" to "أحدث الأفلام",
         "$mainUrl/episodes.php" to "أحدث الحلقات",
         "$mainUrl/all-series.php" to "أحدث المسلسلات"
     )
 
-    private val customHeaders = mapOf(
-        "Host" to "r.cimalight.co",
-        "Cache-Control" to "no-cache, no-store, must-revalidate",
-        "Sec-Ch-Ua" to "\"Chromium\";v=\"146\", \"Not-A.Brand\";v=\"24\", \"Google Chrome\";v=\"146\"",
-        "Sec-Ch-Ua-Mobile" to "?1",
-        "Sec-Ch-Ua-Platform" to "\"Android\"",
-        "Upgrade-Insecure-Requests" to "1",
-        "User-Agent" to userAgent,
-        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
-        "Sec-Fetch-Site" to "none",
-        "Sec-Fetch-Mode" to "navigate",
-        "Sec-Fetch-User" to "?1",
-        "Sec-Fetch-Dest" to "document",
-        "Accept-Language" to "ar-EG,ar;q=0.9",
-        "Pragma" to "no-cache"
-    )
-
-    private var savedCookies: String? = null
-
     private suspend fun getDocOrSolve(url: String): Document? {
-
-        val headersWithCookies = customHeaders.toMutableMap().apply {
-            savedCookies?.let { put("Cookie", it) }
-        }
-
-        val response = app.get(url, headers = headersWithCookies)
-        val statusCode = response.code
-
-        if (statusCode in 200..299) {
-            return response.document
-        }
-
-        if (statusCode == 403 || statusCode == 503 || statusCode == 429) {
-
-            val activity = CommonActivity.activity ?: com.lagradost.cloudstream3.CommonActivity.activity
-
-            val result = CloudflareSolver.solve(
-                activity,
-                url,
-                userAgent
-            )
-
-            val cookies = CookieManager.getInstance().getCookie(url)
-
-            if (!cookies.isNullOrEmpty()) {
-
-                savedCookies = cookies
-
-                val retryHeaders = customHeaders.toMutableMap().apply {
-                    put("Cookie", cookies)
-                }
-
-                val retryResponse = app.get(url, headers = retryHeaders)
-
-                if (retryResponse.code in 200..299) {
-                    return retryResponse.document
-                }
-            }
-
-            return result
-        }
-
-        return response.document
+        // Use the shared HTTP/Cloudflare service instead of maintaining a second
+        // CookieManager/solver stack. The old custom solver pinned the `Host` header
+        // to r.cimalight.co even after the site moved to e.cimalight.co.
+        return httpService.getDocument(url, rewriteDomain = true)
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -101,14 +39,12 @@ class CimaLightProvider : BaseProvider() {
         val homePageList = ArrayList<HomePageList>()
         val addedSectionNames = mutableSetOf<String>()
 
-        if (request.data.contains("main16")) {
-            val featured = document.select("ul[id*=pm-carousel_featured] > li, div.sSlide.feat li.block-post")
-            if (featured.isNotEmpty()) {
-                val items = featured.mapNotNull { it.toSearchResult() }
-                if (items.isNotEmpty()) {
-                    homePageList.add(HomePageList("أعمال مميزة", items))
-                    addedSectionNames.add("أعمال مميزة")
-                }
+        val featured = document.select("ul[id*=pm-carousel_featured] > li, div.sSlide.feat li.block-post")
+        if (featured.isNotEmpty()) {
+            val items = featured.mapNotNull { it.toSearchResult() }
+            if (items.isNotEmpty()) {
+                homePageList.add(HomePageList("أعمال مميزة", items))
+                addedSectionNames.add("أعمال مميزة")
             }
         }
 
@@ -241,25 +177,36 @@ class CimaLightProvider : BaseProvider() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val mainPageDoc = getDocOrSolve(data) ?: return false
-        val intermediateUrl = mainPageDoc.selectFirst("a.xtgo")?.attr("href") ?: return false
+        val detailDoc = getDocOrSolve(data) ?: return false
 
-        val headersWithReferer = customHeaders
-            .filterKeys { it != "Host" }
-            .toMutableMap()
-            .apply {
-                put("Referer", mainUrl)
-                savedCookies?.let { put("Cookie", it) }
-            }
+        val candidates = linkedSetOf<String>()
+        candidates += getParser().extractWatchServersUrls(detailDoc)
 
-        val intermediateDoc = app.get(intermediateUrl, headers = headersWithReferer).document
-        for (serverElement in intermediateDoc.select("div.embeding ul li")) {
-            val serverUrl = serverElement.attr("data-embed")
-            if (serverUrl.startsWith("http")) {
-                loadExtractor(serverUrl, data, subtitleCallback, callback)
-            }
+        // Melody sites keep a player URL in their inline pm_video_data object. It is
+        // usually empty, but when present it is the most direct source.
+        Regex("""embed_url\s*:\s*["']([^"']+)["']""")
+            .find(detailDoc.html())
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.takeIf { it.startsWith("http") }
+            ?.let { candidates += it }
+
+        detailDoc.select("video[src], video source[src], iframe[src]").forEach { element ->
+            val src = element.attr("abs:src").ifBlank { element.attr("src") }
+            if (src.startsWith("http")) candidates += src
         }
 
-        return true
+        // `a.xtgo` is the play-button overlay on this theme, but on the current domain
+        // it points at an ad network instead of a video. Never hand that to ExoPlayer.
+        val videoUrls = candidates.filterNot { url ->
+            listOf("elif.news", "wherewindsmeetgame.com", "doubleclick.net", "googlesyndication.com")
+                .any { url.contains(it, ignoreCase = true) }
+        }
+
+        var found = false
+        for (url in videoUrls) {
+            if (loadExtractor(url, data, subtitleCallback, callback)) found = true
+        }
+        return found
     }
 }

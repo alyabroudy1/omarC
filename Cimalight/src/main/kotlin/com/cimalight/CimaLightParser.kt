@@ -43,10 +43,16 @@ class CimaLightParser : NewBaseParser() {
         episode = CssSelector(query = "", attr = "text")
     )
 
+    // a.xtgo is an ad overlay on the current site; the actual sources are exposed as
+    // iframes/video tags or as data-embed URLs on the player page.
     override val watchServersSelectors = WatchServerSelector(
-        url = CssSelector(query = "a.xtgo", attr = "href"),
-        id = CssSelector(query = "", attr = "data-embed"),
-        title = CssSelector(query = "", attr = "text"),
-        iframe = CssSelector(query = "", attr = "src")
+        url = CssSelector(
+            query = "[data-embed-url], [data-embed], video[src], video source[src]",
+            attr = "data-embed-url, data-embed, src"
+        ),
+        iframe = CssSelector(
+            query = "div.embeding iframe[src], #BiBplayer iframe[src], iframe[src]",
+            attr = "src"
+        )
     )
 }
