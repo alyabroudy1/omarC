@@ -11,6 +11,24 @@ class EshkParser : NewBaseParser() {
         return "$domain/search/$query/"
     }
 
+    // Live search pagination is `/search/<query>/page/<N>/`; a suffix format cannot
+    // express it because the page segment comes after the query.
+    override fun getSearchUrl(domain: String, query: String, page: Int): String {
+        if (page <= 1) return getSearchUrl(domain, query)
+        return "$domain/search/$query/page/$page/"
+    }
+
+    override val supportsSearchPagination: Boolean get() = true
+
+    override fun hasNextSearchPage(document: Document?): Boolean {
+        val doc = document ?: return false
+        val current = doc.selectFirst("div.pagination span.current")?.text()?.trim()?.toIntOrNull()
+            ?: return false
+        return doc.select("div.pagination a[href*='/page/']").any { link ->
+            link.text().trim().toIntOrNull()?.let { it > current } == true
+        }
+    }
+
     override val mainPageConfig = MainPageConfig(
         container = "li.type_item_box a.type_item, li.type_item_wide_box a.type_item_wide",
         title = CssSelector(query = "", attr = "title"),
