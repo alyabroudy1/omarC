@@ -1,4 +1,4 @@
-version = 10 // Round 15: Search Logic Refactor
+version = 11 // Use the current laroza-tv.bond domain
 
 // Include shared source directory
 android {
@@ -18,6 +18,6 @@ cloudstream {
     language = "ar"
     status = 3  // Beta
     tvTypes = listOf("TvSeries", "Movie", "Anime", "AsianDrama")
-    iconUrl = "https://www.google.com/s2/favicons?domain=laroza.co&sz=%size%"
+    iconUrl = "https://www.google.com/s2/favicons?domain=laroza-tv.bond&sz=%size%"
 }
 
