@@ -16,17 +16,35 @@ class CimaTnParser : NewBaseParser() {
         return "$domain/search?q=$query"
     }
 
+    // Blogger search supports an index offset rather than a page number.
+    override fun getSearchUrl(domain: String, query: String, page: Int): String {
+        if (page <= 1) return getSearchUrl(domain, query)
+        return "$domain/search?q=$query&max-results=10&start=${(page - 1) * 10}"
+    }
+
+    override val supportsSearchPagination: Boolean get() = true
+
+    override fun hasNextSearchPage(document: Document?): Boolean {
+        val next = document?.selectFirst("#blog-pager a.blog-pager-older-link, #btn-grad-more")
+            ?.attr("href")
+            ?.trim()
+        return !next.isNullOrBlank() && next != "#"
+    }
+
+    // Current theme (2026): cards are `#holder > div.Small-Box > a.card`, with the
+    // title repeated in `h3.title` and the year in `ul.liList`. The old `a.itempost`
+    // selector still appears in old snapshots but no longer exists on the live site.
     override val mainPageConfig = MainPageConfig(
-        container = "#holder a.itempost",
-        title = CssSelector(query = "#item-name", attr = "text"),
-        url = CssSelector(query = "", attr = "href"),
+        container = "#holder div.Small-Box",
+        title = CssSelector(query = "h3.title, a.card", attr = "text"),
+        url = CssSelector(query = "a.card", attr = "href"),
         poster = CssSelector(query = "img", attr = "src")
     )
 
     override val searchConfig = MainPageConfig(
-        container = "#holder a.itempost",
-        title = CssSelector(query = "#item-name", attr = "text"),
-        url = CssSelector(query = "", attr = "href"),
+        container = "#holder div.Small-Box",
+        title = CssSelector(query = "h3.title, a.card", attr = "text"),
+        url = CssSelector(query = "a.card", attr = "href"),
         poster = CssSelector(query = "img", attr = "src")
     )
 
@@ -52,8 +70,15 @@ class CimaTnParser : NewBaseParser() {
     )
 
     override fun isSeries(title: String, url: String, element: Element?): Boolean {
+        // Titles are the most reliable signal in the current theme: movie posts start
+        // with "فيلم" and series posts with "مسلسل" (or an episode title).
+        if (title.contains("فيلم") || title.contains("film", ignoreCase = true) ||
+            title.contains("movie", ignoreCase = true)
+        ) return false
+        if (title.contains("مسلسل") || title.contains("حلقة") || title.contains("موسم")) return true
+
         return url.contains("/series/") || url.contains("/مسلسل-") ||
-                (!url.contains("film-") && !url.contains("/p/"))
+                url.contains("serie-") || url.contains("-serie")
     }
 
     override fun getPlayerPageUrl(doc: Document): String? {
