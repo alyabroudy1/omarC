@@ -562,12 +562,23 @@ abstract class BaseProvider : MainAPI() {
                 return false
             }
             
-            // Step 2: Ask parser for watch page URL
+            // Step 2: Ask parser for watch page URL or a POST form to submit.
             val watchPageUrl = getParser().getPlayerPageUrl(detailDoc)
-            
-            // Step 3: If watch page found, fetch it; else use detail page
+            val watchPostData = getParser().getPlayerPagePostData(detailDoc)
+
+            // Step 3: If the site uses a POST watch form, submit it; otherwise follow
+            // the watch link; otherwise use the detail page as-is.
             var actualWatchUrl: String? = null
-            val targetDoc = if (!watchPageUrl.isNullOrBlank()) {
+            val targetDoc = if (!watchPostData.isNullOrEmpty()) {
+                actualWatchUrl = data
+                Log.d(methodTag, "Submitting watch form at $data ($watchPostData)")
+                httpService.post(
+                    data,
+                    watchPostData,
+                    referer = data,
+                    rewriteDomain = true
+                ) ?: detailDoc
+            } else if (!watchPageUrl.isNullOrBlank()) {
                 actualWatchUrl = if (watchPageUrl.startsWith("http")) {
                     watchPageUrl
                 } else {

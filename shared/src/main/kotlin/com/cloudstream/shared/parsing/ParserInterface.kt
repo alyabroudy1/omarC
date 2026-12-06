@@ -106,6 +106,14 @@ interface ParserInterface {
      * Returns null if no player page link exists.
      */
     fun getPlayerPageUrl(doc: Document): String? = null
+
+    /**
+     * Some sites (EgyDead) expose the watch page as a POST form on the detail page
+     * (`<input name="View" value="1">`) instead of a link. Returning the form fields
+     * lets [com.cloudstream.shared.provider.BaseProvider.loadLinks] submit the form
+     * and parse the resulting document.
+     */
+    fun getPlayerPagePostData(doc: Document): Map<String, String>? = null
     
     /**
      * Build server selectors for clicking buttons before video sniffing.

@@ -12,14 +12,14 @@ import java.net.URLDecoder
 class EgyDead : BaseProvider() {
 
     override val providerName get() = "EgyDead"
-    override val baseDomain get() = "tv10.egydead.live"
+    override val baseDomain get() = "tv11.egydead.live"
     override val githubConfigUrl get() = "https://raw.githubusercontent.com/alyabroudy1/omarC/main/configs/egydead.json"
 
     override val mainPage = mainPageOf(
         "/page/movies/" to "افلام اجنبي",
         "/category/افلام-عربي/" to "افلام عربي",
         "/type/comedy/" to "كوميديا",
-        "/Series/" to "مسلسلات",
+        "/serie/" to "مسلسلات",
         "/category/افلام-كرتون/افلام-كرتون-ديزني-باللهجة-المصرية/" to "افلام كرتون",
         "/series-category/tv-shows/" to "برامج تلفزيونية"
     )
@@ -34,11 +34,12 @@ class EgyDead : BaseProvider() {
     override fun getSeasonName(seasonNum: Int): String = "الموسم $seasonNum"
 
     /**
-     * The site now has three layers:
-     *  - `/Series/<slug>/` is the parent series page; its `.seasons-list` contains the
-     *    real seasons (not related titles).
-     *  - `/seasons/<slug>/` is one season and carries the episodes in `.EpsList`.
-     *  - `/episodes/<slug>/` is one episode.
+     * The site has three layers. Both the current singular routes and the older plural
+     * routes are accepted because EgyDead switches between them:
+     *  - `/serie/` (or `/Series/`) is the parent series page; its `.seasons-list`
+     *    contains the real seasons (not related titles).
+     *  - `/season/` (or `/seasons/`) is one season and carries episodes in `.EpsList`.
+     *  - `/episode/` (or `/episodes/`) is one episode.
      *
      * The old implementation treated `.seasons-list` on every page as the child-season
      * list. On a season page that list is actually "related seasons", so it mixed other
@@ -53,12 +54,14 @@ class EgyDead : BaseProvider() {
 
         val lowerUrl = url.lowercase()
         return when {
-            lowerUrl.contains("/series/") -> fetchSeriesSeasons(doc)
-            lowerUrl.contains("/seasons/") -> {
+            lowerUrl.contains("/series/") || lowerUrl.contains("/serie/") ->
+                fetchSeriesSeasons(doc)
+            lowerUrl.contains("/seasons/") || lowerUrl.contains("/season/") -> {
                 val season = EgyDeadSeries.seasonNumber(url, doc.title()) ?: 1
                 getParser().parseEpisodes(doc, season)
             }
-            lowerUrl.contains("/episodes/") -> fetchEpisodeSeason(doc, url)
+            lowerUrl.contains("/episodes/") || lowerUrl.contains("/episode/") ->
+                fetchEpisodeSeason(doc, url)
             else -> emptyList()
         }
     }

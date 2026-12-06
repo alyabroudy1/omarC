@@ -119,7 +119,9 @@ class EgyDeadParser : NewBaseParser() {
         }
 
         val data = super.parseLoadPage(doc, url) ?: return null
-        if (url.contains("/episodes/", ignoreCase = true) && data.episodes.isNullOrEmpty()) {
+        val isEpisode = url.contains("/episodes/", ignoreCase = true) ||
+            url.contains("/episode/", ignoreCase = true)
+        if (isEpisode && data.episodes.isNullOrEmpty()) {
             // The episode page itself has no episode grid; its breadcrumb links to the
             // season page that does. BaseProvider swaps to this parent when the document
             // is only one episode.
@@ -239,29 +241,40 @@ class EgyDeadParser : NewBaseParser() {
     }
 
     override fun getPlayerPageUrl(doc: Document): String? {
-        val href = doc.selectFirst("a[href*=/watch/]")
-            ?.attr("abs:href")
-            ?.ifBlank { doc.selectFirst("a[href*=/watch/]")?.attr("href").orEmpty() }
+        val link = doc.selectFirst("a[href*=/watch/], a[href*='view=watch']")
+        val href = link?.attr("abs:href")
+            ?.ifBlank { link.attr("href") }
             ?.trim()
         if (!href.isNullOrBlank()) {
             return if (href.startsWith("//")) "https:$href" else href
         }
 
-        // Fallback for a detail page whose watch button is injected by JS.
+        // The current detail pages use a POST form instead of a watch link. Let
+        // BaseProvider submit it; returning null here prevents the old, now-dead
+        // `/watch/` fallback from redirecting to the homepage.
+        if (doc.selectFirst("form input[name=View]") != null) return null
+
+        // Legacy detail pages expose `/watch/` only through JS.
         val location = doc.location().trim().trimEnd('/')
         if (location.isBlank() || location.contains("/watch", ignoreCase = true)) return null
         return "$location/watch/"
     }
 
     /**
-     * Override parseSearch to filter out individual episode URLs from the legacy
-     * `/episode/` layout. Current `/episodes/` results stay visible: the site's search
-     * pages are mostly episode cards, and dropping them would make later search pages
-     * look empty and stop pagination early.
+     * EgyDead currently renders the player only after a POST with `View=1`:
+     * `<form method="post"><input name="View" value="1"></form>`.
      */
-    override fun parseSearch(doc: Document): List<ParserInterface.ParsedItem> {
-        val items = super.parseSearch(doc)
-        val filtered = items.filter { !it.url.contains("/episode/") }
-        return if (filtered.isNotEmpty()) filtered else items
+    override fun getPlayerPagePostData(doc: Document): Map<String, String>? {
+        val form = doc.select("form").firstOrNull {
+            it.selectFirst("input[name=View]") != null
+        } ?: return null
+        return form.select("input[name]")
+            .mapNotNull { input ->
+                val name = input.attr("name").trim()
+                if (name.isBlank()) null else name to input.attr("value")
+            }
+            .toMap()
+            .ifEmpty { null }
     }
+
 }

@@ -4,10 +4,11 @@ import org.jsoup.nodes.Document
 import java.net.URLDecoder
 
 /**
- * Helpers for the current EgyDead URL layout:
- *   /Series/<slug>/          -> parent series, seasons live in .seasons-list
- *   /seasons/<slug>/         -> one season, episodes live in .EpsList
- *   /episodes/<slug>/        -> one episode, breadcrumb links back to its season
+ * Helpers for EgyDead's URL layouts. The site alternates between singular and plural
+ * routes, so both must work:
+ *   /serie/ (or /Series/)       -> parent series, seasons live in .seasons-list
+ *   /season/ (or /seasons/)     -> one season, episodes live in .EpsList
+ *   /episode/ (or /episodes/)   -> one episode, breadcrumb links back to its season
  *
  * The site is Arabic-first, so season numbers appear either as an `s05` token in the
  * slug or as an Arabic ordinal in the title ("الموسم الخامس").
@@ -35,15 +36,17 @@ internal object EgyDeadSeries {
     }
 
     /**
-     * Find the season page linked from an episode breadcrumb. The category link
-     * (`/seasons/`) is deliberately ignored.
+     * Find the season page linked from an episode breadcrumb. Both `/season/` and
+     * `/seasons/` are accepted; the series-category link is deliberately ignored.
      */
     fun seasonUrlFromBreadcrumb(doc: Document): String? {
         return doc.select("div.breadcrumbs-single a[href], .breadcrumbs-single a[href]")
             .map { it.absUrl("href").ifBlank { it.attr("href") }.trim() }
-            .firstOrNull {
-                it.contains("/seasons/", ignoreCase = true) &&
-                    it.substringAfter("/seasons/", "").trim('/').isNotEmpty()
+            .firstOrNull { href ->
+                listOf("/season/", "/seasons/").any { marker ->
+                    href.contains(marker, ignoreCase = true) &&
+                        href.substringAfter(marker, "").trim('/').isNotEmpty()
+                }
             }
     }
 
