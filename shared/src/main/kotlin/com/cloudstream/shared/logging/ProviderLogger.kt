@@ -24,20 +24,20 @@ object ProviderLogger {
     // ========== LOG LEVELS ==========
     
     fun d(tag: String, method: String, message: String, vararg params: Pair<String, Any?>) {
-        Log.d(tag, "[$method] $message${formatParams(params)}")
+        try { Log.d(tag, "[$method] $message${formatParams(params)}") } catch (_: Throwable) {}
     }
     
     fun i(tag: String, method: String, message: String, vararg params: Pair<String, Any?>) {
-        Log.i(tag, "[$method] $message${formatParams(params)}")
+        try { Log.i(tag, "[$method] $message${formatParams(params)}") } catch (_: Throwable) {}
     }
     
     fun w(tag: String, method: String, message: String, vararg params: Pair<String, Any?>) {
-        Log.w(tag, "[$method] $message${formatParams(params)}")
+        try { Log.w(tag, "[$method] $message${formatParams(params)}") } catch (_: Throwable) {}
     }
     
     fun e(tag: String, method: String, message: String, error: Throwable? = null, vararg params: Pair<String, Any?>) {
         val errorMsg = error?.let { " | error=${it.message}" } ?: ""
-        Log.e(tag, "[$method] $message${formatParams(params)}$errorMsg")
+        try { Log.e(tag, "[$method] $message${formatParams(params)}$errorMsg") } catch (_: Throwable) {}
     }
     
     // ========== COOKIE LIFECYCLE ==========

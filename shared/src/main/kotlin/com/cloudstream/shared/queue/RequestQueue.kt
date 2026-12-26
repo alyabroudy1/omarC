@@ -1,188 +1,257 @@
 package com.cloudstream.shared.queue
 
 import com.cloudstream.shared.cloudflare.CfBlockType
+import com.cloudstream.shared.domain.DomainManager
 import com.cloudstream.shared.logging.ProviderLogger
 import com.cloudstream.shared.logging.ProviderLogger.TAG_QUEUE
+import com.cloudstream.shared.session.SessionProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.URI
 
 /**
- * Request queue with leader-follower pattern.
- * 
- * When multiple requests arrive for the same domain:
- * 1. First request (leader) executes immediately
- * 2. Followers wait for leader to complete
- * 3. If leader succeeds, all followers run in parallel
- * 4. If leader hits CF, it solves CF, then first follower verifies cookies
- * 5. If verification passes, remaining followers run in parallel
- * 
- * Domain Redirect Handling:
- * When a redirect is detected (e.g., arabseed.show → asd.pics) BEFORE CF solve,
- * the onDomainRedirect callback is invoked to update SessionState with the new domain.
- * This ensures cookies are stored for the correct domain, preventing CF loops.
+ * Request queue with leader-follower pattern and domain-isolation safety.
+ *
+ * Key guarantees:
+ * 1. Concurrent requests targeting the same effective host share a single leader and at most
+ *    one Cloudflare solve.
+ * 2. [onDomainRedirect] (which mutates the provider's global `mainUrl` and syncs to the remote
+ *    worker) ONLY fires when the caller explicitly opted into domain-change detection
+ *    (`allowDomainUpdate = true`, i.e. `getMainPage` / `search`), and only if the target passes
+ *    [DomainManager.isValidProviderDomain]. An old archived episode redirecting to a sibling
+ *    mirror (`faslhds.cam/episodes/ep1` -> `fasel-hds.care/episodes/ep1`) never hijacks `mainUrl`.
+ * 3. When a request already produced an authoritative post-redirect `finalUrl` (e.g. `302` to
+ *    `fasel-hds.care` or a newly migrated domain), `allowRewrite = false` is passed to
+ *    [solveCfOnBlock] so the solver targets the real challenging host instead of rewriting back.
+ * 4. Followers always execute their own `request.action()`, preserving custom headers, `POST`
+ *    bodies, and `rewriteDomain = false` semantics while `rewriteDomain = true` actions naturally
+ *    pick up any updated active domain.
  */
 class RequestQueue(
     private val executeRequest: suspend (String, Map<String, String>) -> RequestResult,
-    private val solveCfAndRequest: suspend (String, Set<String>) -> RequestResult,
+    private val solveCfOnBlock: suspend (
+        url: String,
+        allowedDomains: Set<String>,
+        allowRewrite: Boolean,
+        promoteDomainOnSuccess: Boolean,
+    ) -> RequestResult,
     private val onDomainRedirect: suspend (String, String) -> Unit = { _, _ -> },
     private val getCurrentDomain: () -> String = { "" }
 ) {
+    /** Backwards-compatible 2-arg CF solver constructor. */
+    constructor(
+        executeRequest: suspend (String, Map<String, String>) -> RequestResult,
+        solveCfAndRequest: suspend (String, Set<String>) -> RequestResult,
+        onDomainRedirect: suspend (String, String) -> Unit = { _, _ -> },
+        getCurrentDomain: () -> String = { "" }
+    ) : this(
+        executeRequest = executeRequest,
+        solveCfOnBlock = { url, allowed, _, _ -> solveCfAndRequest(url, allowed) },
+        onDomainRedirect = onDomainRedirect,
+        getCurrentDomain = getCurrentDomain,
+    )
+
     private val mutex = Mutex()
-    
+
     data class QueuedRequest(
         val url: String,
         val deferred: CompletableDeferred<RequestResult>,
+        val rewriteToActive: Boolean,
+        val allowDomainUpdate: Boolean,
         val action: suspend () -> RequestResult
     )
-    
+
     private val pendingRequests = mutableMapOf<String, MutableList<QueuedRequest>>()
-    
+
     /**
-     * Queue a request. Returns when the request is complete.
+     * Queue a domain-rewritable GET request.
      */
-    suspend fun enqueue(url: String, headers: Map<String, String> = emptyMap()): RequestResult {
-        return enqueueAction(url) { executeRequest(url, headers) }
+    suspend fun enqueue(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        allowDomainUpdate: Boolean = false,
+    ): RequestResult {
+        return enqueueInternal(
+            url = url,
+            rewriteToActive = true,
+            allowDomainUpdate = allowDomainUpdate,
+        ) { executeRequest(url, headers) }
     }
-    
+
     /**
-     * Queue a generic action (like a POST request) associated with a URL (for domain grouping).
+     * Queue a generic action (e.g. `rewriteDomain = false` GET or POST) associated with [url].
      */
-    suspend fun enqueueAction(url: String, action: suspend () -> RequestResult): RequestResult {
-        val domain = extractDomain(url)
+    suspend fun enqueueAction(
+        url: String,
+        allowDomainUpdate: Boolean = false,
+        action: suspend () -> RequestResult,
+    ): RequestResult {
+        return enqueueInternal(
+            url = url,
+            rewriteToActive = false,
+            allowDomainUpdate = allowDomainUpdate,
+            action = action,
+        )
+    }
+
+    private suspend fun enqueueInternal(
+        url: String,
+        rewriteToActive: Boolean,
+        allowDomainUpdate: Boolean,
+        action: suspend () -> RequestResult,
+    ): RequestResult {
+        val active = getCurrentDomain()
+        val groupDomain = if (rewriteToActive && active.isNotBlank()) {
+            SessionProvider.extractRegistrableDomain(active).ifBlank { extractDomain(url) }
+        } else {
+            SessionProvider.extractRegistrableDomain(url).ifBlank { extractDomain(url) }
+        }
         val deferred = CompletableDeferred<RequestResult>()
-        val request = QueuedRequest(url, deferred, action)
-        
+        val request = QueuedRequest(
+            url = url,
+            deferred = deferred,
+            rewriteToActive = rewriteToActive,
+            allowDomainUpdate = allowDomainUpdate,
+            action = action,
+        )
+
         val isLeader = mutex.withLock {
-            val queue = pendingRequests.getOrPut(domain) { mutableListOf() }
+            val queue = pendingRequests.getOrPut(groupDomain) { mutableListOf() }
             queue.add(request)
             queue.size == 1
         }
-        
+
         if (isLeader) {
-            ProviderLogger.d(TAG_QUEUE, "enqueue", "Request is LEADER", "domain" to domain, "url" to url.take(80))
-            executeAsLeader(domain, request)
+            ProviderLogger.d(TAG_QUEUE, "enqueue", "Request is LEADER", "domain" to groupDomain, "url" to url.take(80))
+            executeAsLeader(groupDomain, request)
         } else {
-            ProviderLogger.d(TAG_QUEUE, "enqueue", "Request is FOLLOWER", "domain" to domain, "url" to url.take(80))
+            ProviderLogger.d(TAG_QUEUE, "enqueue", "Request is FOLLOWER", "domain" to groupDomain, "url" to url.take(80))
         }
-        
+
         return deferred.await()
     }
-    
-    private suspend fun executeAsLeader(domain: String, leader: QueuedRequest) {
-        // Step 1: Execute leader request
-        val result = leader.action()
-        
+
+    private suspend fun executeAsLeader(groupDomain: String, leader: QueuedRequest) {
+        val result = try {
+            leader.action()
+        } catch (t: Throwable) {
+            RequestResult.failure(t)
+        }
+
         when {
             result.success -> {
-                // Detect domain redirect from leader's response BEFORE releasing followers.
-                // This ensures followers use the updated domain, eliminating redundant redirects.
-                val leaderDomain = extractDomain(leader.url)
-                val finalDomain = result.finalUrl?.let { extractDomain(it) }
-                if (finalDomain != null && finalDomain != leaderDomain && finalDomain.isNotBlank()) {
-                    ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader detected domain redirect",
-                        "from" to leaderDomain, "to" to finalDomain)
-                    onDomainRedirect(leaderDomain, finalDomain)
+                val effectiveStartDomain = if (leader.rewriteToActive && getCurrentDomain().isNotBlank()) {
+                    getCurrentDomain().removePrefix("www.")
+                } else {
+                    extractDomain(leader.url)
                 }
-                
-                ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader SUCCESS", "domain" to domain)
+                val finalDomain = result.finalUrl?.let { extractDomain(it) }
+                if (finalDomain != null && finalDomain.isNotBlank() && finalDomain != effectiveStartDomain) {
+                    SessionProvider.addTrustedBrandDomain(finalDomain)
+                    if (leader.allowDomainUpdate && DomainManager.isValidProviderDomain(finalDomain)) {
+                        ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader detected main domain redirect",
+                            "from" to effectiveStartDomain, "to" to finalDomain)
+                        onDomainRedirect(effectiveStartDomain, finalDomain)
+                    } else {
+                        ProviderLogger.d(TAG_QUEUE, "executeAsLeader",
+                            "Sub-page redirected cross-domain (registered brand trust, keeping primary domain)",
+                            "from" to effectiveStartDomain, "to" to finalDomain)
+                    }
+                }
+
+                ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader SUCCESS", "domain" to groupDomain)
                 leader.deferred.complete(result)
-                runFollowersParallel(domain)
+                runFollowersParallel(groupDomain)
             }
             result.isCloudflareBlocked -> {
-                ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader CF BLOCKED - solving", "domain" to domain)
-                
-                // CRITICAL: use the final URL from the direct request if it redirected
-                // This prevents solving for the old domain when we've been redirected to a new one
+                ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader CF BLOCKED - solving", "domain" to groupDomain)
+
+                val hasAuthoritativeFinalUrl = !result.finalUrl.isNullOrBlank()
                 val solveUrl = result.finalUrl?.takeIf { it.isNotBlank() } ?: leader.url
-                
-                val requestDomain = extractDomain(leader.url)
+
+                val requestDomain = if (leader.rewriteToActive && getCurrentDomain().isNotBlank()) {
+                    getCurrentDomain().removePrefix("www.")
+                } else {
+                    extractDomain(leader.url)
+                }
                 val finalDomain = extractDomain(solveUrl)
-                
-                // DON'T update domain here — the redirect target may be a CF proxy domain
-                // (e.g., fasel-hd.cam), NOT the actual content domain. Domain will be updated
-                // AFTER CF solve using the actual content URL from cfResult.finalUrl.
+
                 if (requestDomain != finalDomain && finalDomain.isNotBlank()) {
-                    ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Domain redirect detected (deferred until CF solve)",
-                        "from" to requestDomain, "to" to finalDomain)
+                    ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Cross-domain challenge target detected",
+                        "from" to requestDomain, "to" to finalDomain, "promoteOnSuccess" to leader.allowDomainUpdate)
                 }
-                
-                // Compute allowed domains: include both the original request domain AND
-                // the CF proxy domain so CfBypassEngine allows redirects between them
+
                 val allowedDomains = buildSet {
-                    if (requestDomain.isNotBlank()) {
-                        val parts = requestDomain.split(".")
-                        add(if (parts.size >= 2) parts.takeLast(2).joinToString(".") else requestDomain)
-                    }
-                    if (finalDomain.isNotBlank()) {
-                        val parts = finalDomain.split(".")
-                        add(if (parts.size >= 2) parts.takeLast(2).joinToString(".") else finalDomain)
-                    }
+                    SessionProvider.extractRegistrableDomain(leader.url).takeIf { it.isNotBlank() }?.let { add(it) }
+                    SessionProvider.extractRegistrableDomain(requestDomain).takeIf { it.isNotBlank() }?.let { add(it) }
+                    SessionProvider.extractRegistrableDomain(finalDomain).takeIf { it.isNotBlank() }?.let { add(it) }
                 }
-                
-                val cfResult = solveCfAndRequest(solveUrl, allowedDomains)
-                
+
+                val allowRewrite = leader.rewriteToActive && !hasAuthoritativeFinalUrl
+                val cfResult = solveCfOnBlock(solveUrl, allowedDomains, allowRewrite, leader.allowDomainUpdate)
+
                 if (cfResult.success) {
-                    // NOW update domain from the CF result's finalUrl — this is the actual
-                    // content domain (e.g., web3196x.faselhdx.xyz), not the CF proxy
                     val contentDomain = cfResult.finalUrl?.let { extractDomain(it) }
-                    if (!contentDomain.isNullOrBlank() && contentDomain != requestDomain) {
-                        ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Post-CF domain update",
-                            "from" to requestDomain, "to" to contentDomain)
-                        onDomainRedirect(requestDomain, contentDomain)
+                    if (!contentDomain.isNullOrBlank() && DomainManager.isValidProviderDomain(contentDomain)) {
+                        SessionProvider.addTrustedBrandDomain(contentDomain)
+                        if (leader.allowDomainUpdate && contentDomain != requestDomain) {
+                            ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Post-CF main domain update",
+                                "from" to requestDomain, "to" to contentDomain)
+                            onDomainRedirect(requestDomain, contentDomain)
+                        }
                     }
-                    
-                    // CRITICAL: Use the CF solve result directly as the leader result.
-                    // The WebView already loaded the real content page (e.g., search results).
-                    // Retrying via OkHttp would often get 403 because:
-                    // 1. cf_clearance may be domain-bound to the CF proxy (fasel-hd.cam), not content domain
-                    // 2. OkHttp has a different TLS fingerprint than WebView
-                    // 3. The extracted cookies may be session cookies without cf_clearance
+
                     if (cfResult.html != null) {
                         ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "CF solved, using WebView HTML directly")
                         leader.deferred.complete(cfResult)
                     } else {
-                        // Fallback: if CF solve returned no HTML, retry via OkHttp
                         ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "CF solved but no HTML, retrying via HTTP")
                         val retryResult = leader.action()
                         leader.deferred.complete(retryResult)
                     }
-                    verifyAndRunFollowers(domain, leader.url, cfResult)
+                    verifyAndRunFollowers(groupDomain, leader, cfResult)
                 } else {
                     ProviderLogger.w(TAG_QUEUE, "executeAsLeader", "CF solve failed")
                     leader.deferred.complete(cfResult)
-                    failAllFollowers(domain, "CF solve failed")
+                    failAllFollowers(groupDomain, "CF solve failed")
                 }
             }
             else -> {
-                ProviderLogger.w(TAG_QUEUE, "executeAsLeader", "Leader FAILED", "domain" to domain, "error" to result.error?.message)
+                ProviderLogger.w(TAG_QUEUE, "executeAsLeader", "Leader FAILED",
+                    "domain" to groupDomain, "error" to result.error?.message)
                 leader.deferred.complete(result)
-                failAllFollowers(domain, result.error?.message ?: "Leader request failed")
+                failAllFollowers(groupDomain, result.error?.message ?: "Leader request failed")
             }
         }
     }
-    
+
     private suspend fun verifyAndRunFollowers(
-        domain: String,
-        leaderUrl: String? = null,
+        groupDomain: String,
+        leader: QueuedRequest,
         leaderResult: RequestResult? = null
     ) {
         val allFollowers = mutex.withLock {
-            pendingRequests.remove(domain)?.drop(1) ?: emptyList()
+            pendingRequests.remove(groupDomain)?.drop(1) ?: emptyList()
         }
-        
-        if (allFollowers.isEmpty()) return
-        
-        val activeDomain = getCurrentDomain()
-        val rewrittenLeaderUrl = leaderUrl?.let { rewriteFollowerUrl(it, activeDomain) }
 
-        // Followers requesting the exact same URL as the just-resolved leader can reuse
-        // the leader's WebView result directly without making a redundant network request.
+        if (allFollowers.isEmpty()) return
+
+        val activeDomain = getCurrentDomain()
+        val effectiveLeaderUrl = if (leader.rewriteToActive) {
+            rewriteFollowerUrl(leader.url, activeDomain)
+        } else {
+            leader.url
+        }
+
         val followers = if (leaderResult != null && leaderResult.success && leaderResult.html != null) {
             val (sameUrlFollowers, distinctFollowers) = allFollowers.partition { follower ->
-                val rewrittenFollowerUrl = rewriteFollowerUrl(follower.url, activeDomain)
-                rewrittenFollowerUrl == rewrittenLeaderUrl || rewrittenFollowerUrl == leaderResult.finalUrl
+                val effectiveFollowerUrl = if (follower.rewriteToActive) {
+                    rewriteFollowerUrl(follower.url, activeDomain)
+                } else {
+                    follower.url
+                }
+                effectiveFollowerUrl == effectiveLeaderUrl || effectiveFollowerUrl == leaderResult.finalUrl
             }
             if (sameUrlFollowers.isNotEmpty()) {
                 ProviderLogger.i(TAG_QUEUE, "verifyAndRunFollowers",
@@ -196,56 +265,47 @@ class RequestQueue(
         }
 
         if (followers.isEmpty()) return
-        
-        // First remaining follower verifies that new cookies work
+
         val verifier = followers.first()
-        val verifierUrl = rewriteFollowerUrl(verifier.url, activeDomain)
-        ProviderLogger.d(TAG_QUEUE, "verifyAndRunFollowers", "Verifying cookies", "url" to verifierUrl.take(80))
-        
-        val verifyResult = if (verifierUrl != verifier.url) {
-            executeRequest(verifierUrl, emptyMap())
-        } else {
+        ProviderLogger.d(TAG_QUEUE, "verifyAndRunFollowers", "Verifying cookies", "url" to verifier.url.take(80))
+
+        val verifyResult = try {
             verifier.action()
+        } catch (t: Throwable) {
+            RequestResult.failure(t)
         }
-        
+
         if (verifyResult.success) {
-            ProviderLogger.i(TAG_QUEUE, "verifyAndRunFollowers", "Verification SUCCESS", "domain" to domain)
+            ProviderLogger.i(TAG_QUEUE, "verifyAndRunFollowers", "Verification SUCCESS", "domain" to groupDomain)
             verifier.deferred.complete(verifyResult)
-            
-            // Run remaining followers in parallel with URL rewriting
+
             coroutineScope {
                 followers.drop(1).forEach { request ->
                     launch {
-                        val rewrittenUrl = rewriteFollowerUrl(request.url, activeDomain)
-                        val result = if (rewrittenUrl != request.url) {
-                            executeRequest(rewrittenUrl, emptyMap())
-                        } else {
-                            request.action()
-                        }
-                        request.deferred.complete(result)
+                        val res = try { request.action() } catch (t: Throwable) { RequestResult.failure(t) }
+                        request.deferred.complete(res)
                     }
                 }
             }
         } else {
-            ProviderLogger.w(TAG_QUEUE, "verifyAndRunFollowers", "Verification FAILED - retrying CF", "domain" to domain)
-            // Re-solve CF with the verifier URL instead of failing all followers
-            // This handles edge cases where cookies are invalid for the new domain
-            val cfResult = solveCfAndRequest(verifierUrl, emptySet())
+            ProviderLogger.w(TAG_QUEUE, "verifyAndRunFollowers", "Verification FAILED - retrying CF", "domain" to groupDomain)
+            val hasFinal = !verifyResult.finalUrl.isNullOrBlank()
+            val retrySolveUrl = verifyResult.finalUrl?.takeIf { it.isNotBlank() } ?: verifier.url
+            val cfResult = solveCfOnBlock(
+                retrySolveUrl,
+                emptySet(),
+                verifier.rewriteToActive && !hasFinal,
+                verifier.allowDomainUpdate,
+            )
             if (cfResult.success) {
                 ProviderLogger.i(TAG_QUEUE, "verifyAndRunFollowers", "CF re-solve SUCCESS after verify fail")
                 verifier.deferred.complete(cfResult)
-                
-                // Run remaining followers in parallel with URL rewriting
+
                 coroutineScope {
                     followers.drop(1).forEach { request ->
                         launch {
-                            val rewrittenUrl = rewriteFollowerUrl(request.url, activeDomain)
-                            val result = if (rewrittenUrl != request.url) {
-                                executeRequest(rewrittenUrl, emptyMap())
-                            } else {
-                                request.action()
-                            }
-                            request.deferred.complete(result)
+                            val res = try { request.action() } catch (t: Throwable) { RequestResult.failure(t) }
+                            request.deferred.complete(res)
                         }
                     }
                 }
@@ -257,74 +317,69 @@ class RequestQueue(
             }
         }
     }
-    
-    private suspend fun runFollowersParallel(domain: String) {
+
+    private suspend fun runFollowersParallel(groupDomain: String) {
         val followers = mutex.withLock {
-            pendingRequests.remove(domain)?.drop(1) ?: emptyList()
+            pendingRequests.remove(groupDomain)?.drop(1) ?: emptyList()
         }
-        
+
         if (followers.isEmpty()) return
-        
-        val activeDomain = getCurrentDomain()
+
         ProviderLogger.d(TAG_QUEUE, "runFollowersParallel", "Running followers",
-            "count" to followers.size, "domain" to domain,
-            "activeDomain" to activeDomain)
-        
+            "count" to followers.size, "domain" to groupDomain,
+            "activeDomain" to getCurrentDomain())
+
         coroutineScope {
             followers.forEach { request ->
                 launch {
-                    val rewrittenUrl = rewriteFollowerUrl(request.url, activeDomain)
-                    val result = if (rewrittenUrl != request.url) {
-                        ProviderLogger.d(TAG_QUEUE, "runFollowersParallel",
-                            "Rewrote follower URL",
-                            "from" to extractDomain(request.url),
-                            "to" to extractDomain(rewrittenUrl))
-                        executeRequest(rewrittenUrl, emptyMap())
-                    } else {
+                    val result = try {
                         request.action()
+                    } catch (t: Throwable) {
+                        RequestResult.failure(t)
                     }
                     request.deferred.complete(result)
                 }
             }
         }
     }
-    
-    private suspend fun failAllFollowers(domain: String, reason: String) {
+
+    private suspend fun failAllFollowers(groupDomain: String, reason: String) {
         mutex.withLock {
-            val followers = pendingRequests[domain]?.drop(1) ?: emptyList()
+            val followers = pendingRequests[groupDomain]?.drop(1) ?: emptyList()
             if (followers.isNotEmpty()) {
                 ProviderLogger.w(TAG_QUEUE, "failAllFollowers", "Failing followers", "count" to followers.size, "reason" to reason)
             }
             followers.forEach { request ->
                 request.deferred.complete(RequestResult.failure(reason))
             }
-            pendingRequests.remove(domain)
+            pendingRequests.remove(groupDomain)
         }
     }
-    
-    /**
-     * Rewrite a follower's URL to use the current active domain.
-     * Called when the leader's response revealed a domain redirect.
-     */
+
     private fun rewriteFollowerUrl(url: String, currentDomain: String): String {
         if (currentDomain.isBlank()) return url
         val urlDomain = extractDomain(url)
         return if (urlDomain.isNotBlank() && urlDomain != currentDomain) {
-            url.replace(urlDomain, currentDomain)
+            try {
+                val host = URI(url).host
+                if (host != null) url.replaceFirst(host, currentDomain) else url.replaceFirst(urlDomain, currentDomain)
+            } catch (_: Exception) {
+                url.replaceFirst(urlDomain, currentDomain)
+            }
         } else url
     }
-    
+
     private fun extractDomain(url: String): String {
         return try {
-            URI(url).host?.removePrefix("www.") ?: ""
-        } catch (e: Exception) {
-            ""
+            URI(url).host?.lowercase()?.removePrefix("www.") ?: ""
+        } catch (_: Exception) {
+            url.lowercase().removePrefix("www.")
         }
     }
 }
 
 /**
- * Result of a queued request - matches Arabseed's richer implementation.
+ * Result of a queued request.
  */
 data class RequestResult(
     val success: Boolean,
@@ -342,7 +397,7 @@ data class RequestResult(
             responseCode = code,
             finalUrl = finalUrl
         )
-        
+
         fun cloudflareBlocked(
             code: Int = 403,
             finalUrl: String? = null,
@@ -356,7 +411,7 @@ data class RequestResult(
             isCloudflareBlocked = true,
             cfBlockType = cfBlockType
         )
-        
+
         fun failure(reason: String, code: Int = -1) = RequestResult(
             success = false,
             html = null,
@@ -364,7 +419,7 @@ data class RequestResult(
             finalUrl = null,
             error = Exception(reason)
         )
-        
+
         fun failure(error: Throwable, code: Int = -1) = RequestResult(
             success = false,
             html = null,

@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-version = 3
+version = 4
 cloudstream {
     authors = listOf("omarflex")
     language = "ar"

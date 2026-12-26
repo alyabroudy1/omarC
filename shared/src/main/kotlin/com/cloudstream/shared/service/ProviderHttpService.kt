@@ -67,7 +67,14 @@ class ProviderHttpService private constructor(
 
     private val requestQueue = RequestQueue(
         executeRequest = { url, headers -> executeDirectRequest(url, headers, rewriteDomain = true) },
-        solveCfAndRequest = { url, allowedDomains -> solveCloudflareThenRequest(url, allowedDomains) },
+        solveCfOnBlock = { url, allowedDomains, allowRewrite, promoteDomainOnSuccess ->
+            solveCloudflareThenRequest(
+                url = url,
+                allowedDomains = allowedDomains,
+                allowRewrite = allowRewrite,
+                promoteDomainOnSuccess = promoteDomainOnSuccess,
+            )
+        },
         onDomainRedirect = { oldDomain, newDomain ->
             updateDomain(newDomain)
             domainManager.updateDomain(newDomain)
@@ -105,9 +112,13 @@ class ProviderHttpService private constructor(
                 SessionProvider.initialize(sessionState)
             }
             
+            SessionProvider.addTrustedBrandDomain(config.fallbackDomain)
+            config.trustedDomains.forEach { SessionProvider.addTrustedBrandDomain(it) }
+
             // Always run these (lightweight, handles domain changes)
             domainManager.ensureInitialized()
             val remoteDomain = domainManager.currentDomain
+            SessionProvider.addTrustedBrandDomain(remoteDomain)
             if (remoteDomain != sessionState.domain) {
                 updateDomain(remoteDomain)
             }
@@ -208,31 +219,69 @@ class ProviderHttpService private constructor(
     }
     
     @Synchronized
+    private fun storeSecondaryHostCookies(hostOrUrl: String, cookies: Map<String, String>, fromWebView: Boolean) {
+        if (cookies.isEmpty()) return
+        val clean = SessionProvider.cleanHost(hostOrUrl)
+        if (clean.isBlank()) return
+        SessionProvider.storeHostCookies(clean, cookies, replace = fromWebView)
+        val mergedForHost = SessionProvider.getCookiesForDomain(clean).ifEmpty { cookies }
+        cookieManager.store("https://$clean", mergedForHost, if (fromWebView) "webview" else "http")
+        syncCookiesToSystemCookieManager(clean, mergedForHost)
+        ProviderLogger.i(TAG_PROVIDER_HTTP, "storeSecondaryHostCookies",
+            "Stored isolated secondary host cookies (primary session untouched)",
+            "secondaryHost" to clean,
+            "primaryDomain" to sessionState.domain,
+            "count" to mergedForHost.size,
+            "fromWebView" to fromWebView)
+    }
+
+    private fun cookiesForHost(hostOrUrl: String?): Map<String, String> {
+        val clean = hostOrUrl?.let { SessionProvider.cleanHost(it) }.orEmpty()
+        if (clean.isBlank()) return sessionState.cookies
+        if (SessionProvider.areSameRegistrableDomain(clean, sessionState.domain)) {
+            return sessionState.cookies
+        }
+        val fromSessionJar = SessionProvider.getCookiesForDomain(clean)
+        if (fromSessionJar.isNotEmpty()) return fromSessionJar
+        return cookieManager.retrieve("https://$clean") ?: emptyMap()
+    }
+
+    @Synchronized
     fun updateDomain(newDomain: String) {
         if (newDomain == sessionState.domain) return
         val oldDomain = sessionState.domain
-        
-        // CRITICAL: Always preserve cookies on domain change.
-        // Domains change unpredictably (faselhd.biz → faselhdx.xyz, arabseed.show → asd.pics)
-        // CF cookies are UA-bound, not domain-bound, so they remain valid.
-        sessionState = sessionState.withDomainKeepCookies(newDomain)
-        sessionStore.save(sessionState)
-        
-        // CRITICAL: Register the old domain as an alias.
-        // HTML content from the new domain may still reference old-domain URLs
-        // (e.g., season/episode links: w312x.faselhdx.xyz when current is w318x).
-        // Adding as alias ensures cookies are shared for requests to the old domain.
-        SessionProvider.addDomainAlias(oldDomain)
-        
-        // CRITICAL: Sync current cookies to BOTH the new domain and the old domain (alias).
-        // WebView/Glide sub-requests to new-domain URLs need cookies immediately.
-        if (sessionState.cookies.isNotEmpty()) {
-            syncCookiesToSystemCookieManager(newDomain, sessionState.cookies)
-            syncCookiesToSystemCookieManager(oldDomain, sessionState.cookies)
+        SessionProvider.addTrustedBrandDomain(oldDomain)
+        SessionProvider.addTrustedBrandDomain(newDomain)
+
+        val sameCookieZone = SessionProvider.areSameRegistrableDomain(oldDomain, newDomain)
+        if (sameCookieZone) {
+            // Subdomain rotation within the same Cloudflare zone (e.g. w312x.faselhdx.xyz -> w318x.faselhdx.xyz)
+            sessionState = sessionState.withDomainKeepCookies(newDomain)
+            SessionProvider.addDomainAlias(oldDomain)
+            if (sessionState.cookies.isNotEmpty()) {
+                syncCookiesToSystemCookieManager(newDomain, sessionState.cookies)
+                syncCookiesToSystemCookieManager(oldDomain, sessionState.cookies)
+            }
+        } else {
+            // Cross-zone migration (e.g. fasel-hds.care -> faslhds.cam):
+            // Keep oldDomain's cookies archived in its own host jar so old-domain episodes still work,
+            // and adopt any cookies already solved for newDomain without cross-contaminating cf_clearance!
+            if (sessionState.cookies.isNotEmpty()) {
+                SessionProvider.storeHostCookies(oldDomain, sessionState.cookies, replace = false)
+            }
+            val existingNewCookies = SessionProvider.getCookiesForDomain(newDomain)
+            sessionState = if (existingNewCookies.isNotEmpty()) {
+                sessionState.withDomain(newDomain).withCookies(existingNewCookies, fromWebView = true)
+            } else {
+                sessionState.withDomain(newDomain)
+            }
         }
-        
-        ProviderLogger.i(TAG_PROVIDER_HTTP, "updateDomain", "Domain changed, old domain added as alias",
-            "old" to oldDomain, "new" to newDomain, "aliases" to SessionProvider.getDomainAliases().size)
+        sessionStore.save(sessionState)
+        SessionProvider.update(sessionState)
+
+        ProviderLogger.i(TAG_PROVIDER_HTTP, "updateDomain", "Domain updated",
+            "old" to oldDomain, "new" to newDomain, "sameCookieZone" to sameCookieZone,
+            "aliases" to SessionProvider.getDomainAliases().size)
     }
     
     @Synchronized
@@ -354,53 +403,45 @@ class ProviderHttpService private constructor(
         useSession: Boolean = true
     ): okhttp3.Response {
         val fullUrl = buildUrl(url)
+        val initialHost = try { java.net.URL(fullUrl).host } catch (_: Exception) { null }
+        val callerExplicitCookie = headers.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
+        val callerExplicitUa = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
 
         val effectiveHeaders = linkedMapOf<String, String>()
         if (useSession) {
-            val urlDomain = try { java.net.URL(fullUrl).host } catch (_: Exception) { null }
-            val cookiesForDomain = if (urlDomain != null && urlDomain != sessionState.domain) {
-                // Returns nothing for a host unrelated to the session, so a third-party request
-                // cannot walk off with cf_clearance.
-                SessionProvider.getCookiesForDomain(urlDomain)
-            } else {
-                sessionState.cookies
-            }
-            if (cookiesForDomain.isNotEmpty()) {
-                effectiveHeaders["Cookie"] =
-                    cookiesForDomain.entries.joinToString("; ") { "${it.key}=${it.value}" }
-            }
-
-            // Identity only — deliberately NOT Accept / Accept-Language.
-            //
-            // Content negotiation belongs to the caller: several existing callers probe media URLs
-            // (`KrmzyProvider` checks an m3u8, `TukTukcima` fetches an Inertia JSON endpoint) without
-            // setting `Accept`, and defaulting them to an HTML `Accept` invites a 406 or a different
-            // response body for a request that used to work.
-            //
-            // And the client hints go with the UA or not at all: a caller that supplies its own UA
-            // (Krmzy sends a *desktop* Chrome 120) must not be given mobile Android hints derived from
-            // the session UA — that mismatch is precisely the fingerprint inconsistency a bot check
-            // reads. Either the whole identity is ours, or none of it is.
-            val callerSetUserAgent = headers.keys.any { it.equals("User-Agent", ignoreCase = true) }
-            if (!callerSetUserAgent) {
+            if (callerExplicitUa == null) {
                 effectiveHeaders["User-Agent"] = sessionState.userAgent
                 effectiveHeaders["Sec-Ch-Ua"] = WebConfig.buildSecChUa(sessionState.userAgent)
                 effectiveHeaders["Sec-Ch-Ua-Mobile"] = "?1"
                 effectiveHeaders["Sec-Ch-Ua-Platform"] = "\"Android\""
             }
         }
-        // The caller asked for these explicitly; they replace the defaults, never stack with them.
-        for ((k, v) in headers) effectiveHeaders[k] = v
+        // Caller headers win (case-insensitively), except Cookie which is attached per-hop when useSession=true.
+        for ((k, v) in headers) {
+            if (useSession && k.equals("Cookie", ignoreCase = true)) continue
+            val existing = effectiveHeaders.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+            if (existing != null && existing != k) effectiveHeaders.remove(existing)
+            effectiveHeaders[k] = v
+        }
 
         val request = okhttp3.Request.Builder()
             .url(fullUrl)
             .apply { for ((k, v) in effectiveHeaders) { header(k, v) } }
             .build()
-        val directClient = app.baseClient.newBuilder()
+        val clientBuilder = app.baseClient.newBuilder()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             .applyDnsPolicy()
-                .applyProviderTimeout()
-            .build()
+            .applyProviderTimeout()
+        if (useSession) {
+            attachPerHopSessionInterceptor(
+                builder = clientBuilder,
+                initialOriginHost = initialHost,
+                userAgent = callerExplicitUa ?: sessionState.userAgent,
+                callerExplicitCookie = callerExplicitCookie,
+                cookiesForHost = ::cookiesForHost,
+            )
+        }
+        val directClient = clientBuilder.build()
         val response = directClient.newCall(request).execute()
 
         // Peeked, not read: `peekBody` buffers a copy and leaves the caller's body intact.
@@ -416,7 +457,7 @@ class ProviderHttpService private constructor(
                     null,
                     "url" to fullUrl.take(100),
                     "code" to response.code.toString(),
-                    "sentCookies" to effectiveHeaders.containsKey("Cookie").toString(),
+                    "sentCookies" to (!cookiesForHost(initialHost).isEmpty() || !callerExplicitCookie.isNullOrBlank()).toString(),
                     "useSession" to useSession.toString())
             } else {
                 ProviderLogger.w(TAG_PROVIDER_HTTP, "getRaw", "Non-OK response",
@@ -635,13 +676,34 @@ class ProviderHttpService private constructor(
     /** Long enough to bridge a load()→play tap, short enough that a stale token is refetched. */
     private val pageCacheTtlMs = 45_000L
 
-    private fun cachedPage(url: String): CachedPage? {
-        val hit = recentPages[url] ?: return null
-        if (System.currentTimeMillis() - hit.atMs > pageCacheTtlMs) {
-            recentPages.remove(url)
-            return null
+    private fun normalizeCacheKey(u: String): String = u.trim().trimEnd('/')
+
+    private fun storeCachedPage(rawUrl: String, targetUrl: String, finalUrl: String?, html: String) {
+        val entry = CachedPage(html, finalUrl ?: targetUrl, System.currentTimeMillis())
+        recentPages[normalizeCacheKey(rawUrl)] = entry
+        recentPages[normalizeCacheKey(targetUrl)] = entry
+        if (!finalUrl.isNullOrBlank()) {
+            recentPages[normalizeCacheKey(finalUrl)] = entry
         }
-        return hit
+    }
+
+    private fun cachedPage(url: String, rewriteDomain: Boolean = true): CachedPage? {
+        val candidates = buildList {
+            add(normalizeCacheKey(url))
+            if (rewriteDomain) {
+                add(normalizeCacheKey(rewriteUrlIfNeeded(url)))
+            }
+        }.distinct()
+
+        for (key in candidates) {
+            val hit = recentPages[key] ?: continue
+            if (System.currentTimeMillis() - hit.atMs > pageCacheTtlMs) {
+                recentPages.remove(key)
+                continue
+            }
+            return hit
+        }
+        return null
     }
 
     suspend fun getDocument(
@@ -657,7 +719,7 @@ class ProviderHttpService private constructor(
         allowCached: Boolean = false
     ): Document? {
         if (allowCached) {
-            cachedPage(url)?.let { hit ->
+            cachedPage(url, rewriteDomain)?.let { hit ->
                 ProviderLogger.d(TAG_PROVIDER_HTTP, "getDocument",
                     "Reusing page fetched ${System.currentTimeMillis() - hit.atMs}ms ago",
                     "url" to url.take(80))
@@ -665,14 +727,17 @@ class ProviderHttpService private constructor(
             }
         }
 
+        val effectiveTargetUrl = if (rewriteDomain) rewriteUrlIfNeeded(url) else url
         val result = if (rewriteDomain) {
-            requestQueue.enqueue(url, headers)
+            requestQueue.enqueue(url, headers, allowDomainUpdate = checkDomainChange)
         } else {
-            requestQueue.enqueueAction(url) { executeDirectRequest(url, headers, rewriteDomain = false) }
+            requestQueue.enqueueAction(url, allowDomainUpdate = checkDomainChange) {
+                executeDirectRequest(url, headers, rewriteDomain = false)
+            }
         }
-        
+
         if (result.success && checkDomainChange) {
-            checkAndUpdateDomain(url, result.finalUrl)
+            checkAndUpdateDomain(effectiveTargetUrl, result.finalUrl)
         }
         
         // Never parse a Cloudflare challenge/block page into `doc` — if CF solve is skipped or
@@ -701,7 +766,9 @@ class ProviderHttpService private constructor(
                                   result.error?.message?.contains("circuit breaker open") == true
         
         if (isDirectCfBlock && !isQueueLevelFailure) {
-            val cfBreakerDomain = extractDomain(url)
+            val hasAuthoritativeFinalUrl = !result.finalUrl.isNullOrBlank()
+            val solveTargetUrl = result.finalUrl?.takeIf { it.isNotBlank() } ?: url
+            val cfBreakerDomain = extractDomain(solveTargetUrl)
 
             // Circuit open: this domain has failed CF-solve repeatedly and recently — don't
             // launch another 30-120s WebView session that's almost certainly going to fail too.
@@ -710,14 +777,20 @@ class ProviderHttpService private constructor(
             }
 
             if (config.webViewEnabled) {
-                ProviderLogger.w(TAG_PROVIDER_HTTP, "getDocument", "CF blocked - WebView fallback queueing", "url" to url.take(80))
+                ProviderLogger.w(TAG_PROVIDER_HTTP, "getDocument", "CF blocked - WebView fallback queueing",
+                    "url" to solveTargetUrl.take(80))
 
-                // CRITICAL FIX: Run the fallback solver through the RequestQueue to respect the domain mutex
-                // This prevents parallel search threads from launching simultaneous WebView sessions
-                val cfResult = requestQueue.enqueueAction(url) {
-                    solveCloudflareThenRequest(url, setOf(
-                        extractDomain(url).let { d -> d.split(".").takeLast(2).joinToString(".") }
-                    ))
+                val allowed = buildSet {
+                    SessionProvider.extractRegistrableDomain(url).takeIf { it.isNotBlank() }?.let { add(it) }
+                    SessionProvider.extractRegistrableDomain(solveTargetUrl).takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+                val cfResult = requestQueue.enqueueAction(solveTargetUrl, allowDomainUpdate = checkDomainChange) {
+                    solveCloudflareThenRequest(
+                        url = solveTargetUrl,
+                        allowedDomains = allowed,
+                        allowRewrite = rewriteDomain && !hasAuthoritativeFinalUrl,
+                        promoteDomainOnSuccess = checkDomainChange,
+                    )
                 }
 
                 if (!cfResult.success) {
@@ -726,34 +799,16 @@ class ProviderHttpService private constructor(
 
                 if (cfResult.success && cfResult.html != null) {
                     DomainCircuitBreaker.recordSuccess(cfBreakerDomain)
-                    // Cache it, same as the clean path below.
-                    //
-                    // This used to return without writing `recentPages`, so a CF-solved page was
-                    // never remembered — and on a site that yields no clearance cookie there is
-                    // nothing else to remember either, so every repeat of the same URL paid for
-                    // another WebView session (2026-08-03: one visible dialog per request).
-                    // `allowCached` is opt-in per caller, so an extra entry costs nothing to anyone
-                    // who does not ask for it.
-                    recentPages[url] = CachedPage(
-                        cfResult.html, cfResult.finalUrl ?: url, System.currentTimeMillis())
-                    // CRITICAL: Disable domain change checks for WebView CF solve strategy.
-                    // CF challenges often involve intermediate URLs or temporary subdomains.
-                    // We DO NOT want these to trigger a permanent provider domain change.
-                    // The domain manager should only update on definitive main-site redirects.
-                    if (false /* disabled for webview strategy */) {
-                        checkAndUpdateDomain(url, cfResult.finalUrl)
-                    }
-                    return Jsoup.parse(cfResult.html, cfResult.finalUrl ?: url)
+                    storeCachedPage(url, effectiveTargetUrl, cfResult.finalUrl ?: solveTargetUrl, cfResult.html)
+                    return Jsoup.parse(cfResult.html, cfResult.finalUrl ?: solveTargetUrl)
                 }
             }
         }
 
-        // Store only a clean, fully-resolved success: anything that went through a meta-refresh or
-        // CF fallback has already returned above, so a cache hit can be handed straight back
-        // without replaying that logic.
+        // Store under raw, rewritten, and final URLs so mixed-domain load() -> loadLinks() always hits cache.
         if (result.success && doc != null) {
             result.html?.let {
-                recentPages[url] = CachedPage(it, result.finalUrl ?: url, System.currentTimeMillis())
+                storeCachedPage(url, effectiveTargetUrl, result.finalUrl, it)
             }
         }
 
@@ -807,43 +862,42 @@ class ProviderHttpService private constructor(
     }
 
     fun getImageHeaders(targetDomain: String? = null): Map<String, String> {
-        val domain = targetDomain ?: sessionState.domain
-        
-        // Get cookies for the specific domain (handles aliases)
-        val cookies = if (targetDomain != null && targetDomain != sessionState.domain) {
-            com.cloudstream.shared.session.SessionProvider.getCookiesForDomain(targetDomain)
-        } else {
-            sessionState.cookies
-        }
-        
+        val domain = targetDomain?.let { SessionProvider.cleanHost(it) }?.takeIf { it.isNotBlank() }
+            ?: sessionState.domain
+        val cookies = cookiesForHost(domain)
+
         val headers = mutableMapOf<String, String>()
         headers["User-Agent"] = sessionState.userAgent
-        
-        // Add cookies if available
         if (cookies.isNotEmpty()) {
             headers["Cookie"] = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         }
-        
         headers["Referer"] = "https://$domain/"
-        
-//        ProviderLogger.d(TAG_PROVIDER_HTTP, "getImageHeaders", "Building image headers",
-//            "targetDomain" to domain,
-//            "sessionDomain" to sessionState.domain,
-//            "isAlias" to (targetDomain != null && targetDomain != sessionState.domain),
-//            "hasCookies" to (headers["Cookie"] != null),
-//            "cookieCount" to cookies.size
-//        )
         return headers
     }
 
-    fun getImageHeadersFull(targetDomain: String? = null): Map<String, String> {
-        val domain = targetDomain ?: sessionState.domain
-        
-        val cookies = if (targetDomain != null && targetDomain != sessionState.domain) {
-            com.cloudstream.shared.session.SessionProvider.getCookiesForDomain(targetDomain)
-        } else {
-            sessionState.cookies
+    /**
+     * Build poster/image headers scoped to [imageUrl]'s actual host so mixed-domain posters
+     * (e.g. `fasel-hds.care/wp-content/...`) and third-party image CDNs (`image.tmdb.org`)
+     * never receive another Cloudflare zone's `cf_clearance` cookie.
+     */
+    fun getImageHeadersForUrl(imageUrl: String?): Map<String, String> {
+        val imgHost = imageUrl?.let { SessionProvider.cleanHost(it) }.orEmpty()
+        if (imgHost.isBlank() || SessionProvider.areSameRegistrableDomain(imgHost, sessionState.domain)) {
+            return getImageHeaders()
         }
+        if (SessionProvider.isSameProviderBrand(imgHost, sessionState.domain)) {
+            return getImageHeaders(imgHost)
+        }
+        return mapOf(
+            "User-Agent" to sessionState.userAgent,
+            "Referer" to "https://${sessionState.domain}/",
+        )
+    }
+
+    fun getImageHeadersFull(targetDomain: String? = null): Map<String, String> {
+        val domain = targetDomain?.let { SessionProvider.cleanHost(it) }?.takeIf { it.isNotBlank() }
+            ?: sessionState.domain
+        val cookies = cookiesForHost(domain)
         
         return buildMap {
             put("User-Agent", sessionState.userAgent)
@@ -866,63 +920,69 @@ class ProviderHttpService private constructor(
     // ==================== INTERNAL ====================
 
     internal suspend fun executeDirectRequest(url: String, customHeaders: Map<String, String> = emptyMap(), rewriteDomain: Boolean = false): RequestResult {
+        val rawHost = extractDomain(url)
+        if (rewriteDomain && rawHost.isNotBlank() && rawHost != sessionState.domain) {
+            // URL came from the provider's own HTML (e.g. old-domain episode link fasel-hds.care/episodes/...)
+            SessionProvider.addTrustedBrandDomain(rawHost)
+        }
         val targetUrl = if (rewriteDomain) rewriteUrlIfNeeded(url) else url
         return try {
-            
-            // Check if URL domain is an alias and get appropriate cookies
             val urlDomain = try {
                 java.net.URL(targetUrl).host
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 null
             }
-            
-            // Use domain-aware cookie retrieval
-            val cookiesForDomain = if (urlDomain != null && urlDomain != sessionState.domain) {
-                com.cloudstream.shared.session.SessionProvider.getCookiesForDomain(urlDomain)
-            } else {
-                sessionState.cookies
-            }
-            
-            // Build headers with correct cookies
-            val headers = buildMap {
-                put("User-Agent", sessionState.userAgent)
-                put("Referer", "https://${urlDomain ?: sessionState.domain}/")
-                put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
-                put("Accept-Language", "en-US,en;q=0.9")
-                put("Sec-Ch-Ua", WebConfig.buildSecChUa(sessionState.userAgent))
-                put("Sec-Ch-Ua-Mobile", "?1")
-                put("Sec-Ch-Ua-Platform", "\"Android\"")
-                put("Upgrade-Insecure-Requests", "1")
-                put("Sec-Fetch-Dest", "document")
-                put("Sec-Fetch-Mode", "navigate")
-                put("Sec-Fetch-Site", "none")
-                put("Sec-Fetch-User", "?1")
-                
-                // Add cookies if available
-                if (cookiesForDomain.isNotEmpty()) {
-                    put("Cookie", cookiesForDomain.entries.joinToString("; ") { "${it.key}=${it.value}" })
-                }
-            }.toMutableMap()
-            
-            // Add custom headers
+
+            val cookiesForDomain = cookiesForHost(urlDomain ?: sessionState.domain)
+            val callerExplicitCookie = customHeaders.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
+            val callerExplicitUa = customHeaders.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            val effectiveUa = callerExplicitUa ?: sessionState.userAgent
+
+            // Build headers WITHOUT top-level Cookie; per-hop network interceptor injects host-isolated
+            // cookies per redirect hop so 301/302 redirects across domains never leak cf_clearance.
+            val headers = linkedMapOf<String, String>(
+                "User-Agent" to effectiveUa,
+                "Referer" to "https://${urlDomain ?: sessionState.domain}/",
+                "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                "Accept-Language" to "en-US,en;q=0.9",
+                "Sec-Ch-Ua" to WebConfig.buildSecChUa(effectiveUa),
+                "Sec-Ch-Ua-Mobile" to "?1",
+                "Sec-Ch-Ua-Platform" to "\"Android\"",
+                "Upgrade-Insecure-Requests" to "1",
+                "Sec-Fetch-Dest" to "document",
+                "Sec-Fetch-Mode" to "navigate",
+                "Sec-Fetch-Site" to "none",
+                "Sec-Fetch-User" to "?1",
+            )
+
             for ((k, v) in customHeaders) {
+                if (k.equals("Cookie", ignoreCase = true)) continue
+                val existing = headers.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+                if (existing != null && existing != k) headers.remove(existing)
                 headers[k] = v
             }
-            
+
             ProviderLogger.d(TAG_PROVIDER_HTTP, "executeDirectRequest", "Executing HTTP request",
                 "url" to targetUrl.take(80),
                 "urlDomain" to (urlDomain ?: "same"),
                 "sessionDomain" to sessionState.domain,
-                "isAlias" to (urlDomain != null && urlDomain != sessionState.domain),
-                "hasCookie" to (headers["Cookie"] != null),
+                "sameCookieZone" to SessionProvider.areSameRegistrableDomain(urlDomain ?: sessionState.domain, sessionState.domain),
+                "hasCookie" to (cookiesForDomain.isNotEmpty() || !callerExplicitCookie.isNullOrBlank()),
                 "cookieCount" to cookiesForDomain.size
             )
-            
-            val directClient = app.baseClient.newBuilder()
+
+            val clientBuilder = app.baseClient.newBuilder()
                 .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
                 .applyDnsPolicy()
                 .applyProviderTimeout()
-                .build()
+            attachPerHopSessionInterceptor(
+                builder = clientBuilder,
+                initialOriginHost = urlDomain ?: sessionState.domain,
+                userAgent = effectiveUa,
+                callerExplicitCookie = callerExplicitCookie,
+                cookiesForHost = ::cookiesForHost,
+            )
+            val directClient = clientBuilder.build()
 
             val headerBuilder = okhttp3.Headers.Builder()
             for ((k, v) in headers) {
@@ -934,12 +994,22 @@ class ProviderHttpService private constructor(
                 .headers(headerBuilder.build())
                 .get()
                 .build()
-            
+
             val result = executeRequestHelper(directClient, okRequest)
-            // www-normalized so this shares failure/success counts with the cfBreakerDomain key
-            // used by getDocument()'s CF-solve fallback (extractDomain() below) — otherwise
-            // "www.example.com" and "example.com" track two independent circuits for one domain.
-            val breakerDomain = (urlDomain ?: sessionState.domain).removePrefix("www.")
+
+            // Sharded-episode 404 fallback: if rewriting `fasel-hds.care/episodes/ep1` to
+            // `faslhds.cam/episodes/ep1` returned 404 because that older episode only lives on
+            // `fasel-hds.care`, automatically retry the original un-rewritten archive URL!
+            if (rewriteDomain && targetUrl != url && result.responseCode == 404 && !result.isCloudflareBlocked) {
+                ProviderLogger.i(TAG_PROVIDER_HTTP, "executeDirectRequest",
+                    "Rewritten URL returned 404 — falling back to original archive host",
+                    "rewritten" to targetUrl.take(80),
+                    "original" to url.take(80))
+                return executeDirectRequest(url, customHeaders, rewriteDomain = false)
+            }
+
+            val actualFinalHost = result.finalUrl?.let { extractDomain(it) }?.takeIf { it.isNotBlank() }
+            val breakerDomain = (actualFinalHost ?: urlDomain ?: sessionState.domain).removePrefix("www.")
 
             if (!result.isCloudflareBlocked) {
                 DomainCircuitBreaker.recordSuccess(breakerDomain)
@@ -973,7 +1043,9 @@ class ProviderHttpService private constructor(
             // gone. The cost when it does not help is one invisible fetch on a path that was already
             // heading for a full WebView session.
             if (result.isCloudflareBlocked) {
-                val hasClearanceCookie = cookiesForDomain.keys.any {
+                val effectiveBlockUrl = result.finalUrl?.takeIf { it.isNotBlank() } ?: targetUrl
+                val effectiveBlockCookies = cookiesForHost(breakerDomain)
+                val hasClearanceCookie = effectiveBlockCookies.keys.any {
                     it.equals("cf_clearance", ignoreCase = true)
                 }
 
@@ -984,40 +1056,49 @@ class ProviderHttpService private constructor(
                         "⏩ Skipping Chrome TLS fallback — domain requires active CF solve and has no cf_clearance",
                         "domain" to breakerDomain,
                         "blockType" to result.cfBlockType.name,
-                        "url" to targetUrl.take(80))
+                        "url" to effectiveBlockUrl.take(80))
                     return result
                 }
 
                 ProviderLogger.w(TAG_PROVIDER_HTTP, "executeDirectRequest",
                     "🔒 Tier 3 TLS block — retrying via Chrome TLS stack",
-                    "url" to targetUrl.take(80),
+                    "url" to effectiveBlockUrl.take(80),
                     "blockType" to result.cfBlockType.name,
-                    "hadCookies" to cookiesForDomain.isNotEmpty().toString(),
+                    "hadCookies" to effectiveBlockCookies.isNotEmpty().toString(),
                     "hasClearance" to hasClearanceCookie.toString())
 
-                val chromiumResponse = chromiumFetcher.fetch(targetUrl, headers)
-                // Success is a status code, which a block page also has. Check the body too, or a
-                // challenge gets handed back as content and parsed as if it were the site.
+                val chromeHeaders = LinkedHashMap(headers).apply {
+                    put("Referer", "https://$breakerDomain/")
+                    if (effectiveBlockCookies.isNotEmpty()) {
+                        put("Cookie", effectiveBlockCookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+                    }
+                }
+                val chromiumResponse = chromiumFetcher.fetch(effectiveBlockUrl, chromeHeaders)
                 val stillBlocked = chromiumResponse.isCloudflareBlocked ||
                     CloudflareDetector.isBlocked(chromiumResponse.statusCode, chromiumResponse.body)
                 if (chromiumResponse.success && !stillBlocked) {
                     ProviderLogger.i(TAG_PROVIDER_HTTP, "executeDirectRequest",
                         "✅ Chrome TLS fallback succeeded — no WebView solve needed",
-                        "url" to targetUrl.take(80),
+                        "url" to effectiveBlockUrl.take(80),
                         "htmlLength" to chromiumResponse.body.length)
 
                     chromiumFetcher.markChallengeSolved(breakerDomain)
                     DomainCircuitBreaker.recordSuccess(breakerDomain)
 
-                    // Merge any new cookies from the Chrome response
                     if (chromiumResponse.cookies.isNotEmpty()) {
-                        updateCookies(chromiumResponse.cookies, fromWebView = true)
+                        val respHost = chromiumResponse.finalUrl?.let { extractDomain(it) }?.takeIf { it.isNotBlank() }
+                            ?: breakerDomain
+                        if (SessionProvider.areSameRegistrableDomain(respHost, sessionState.domain)) {
+                            updateCookies(chromiumResponse.cookies, fromWebView = true)
+                        } else {
+                            storeSecondaryHostCookies(respHost, chromiumResponse.cookies, fromWebView = true)
+                        }
                     }
 
                     return RequestResult.success(
                         chromiumResponse.body,
                         chromiumResponse.statusCode,
-                        chromiumResponse.finalUrl ?: targetUrl
+                        chromiumResponse.finalUrl ?: effectiveBlockUrl
                     )
                 } else {
                     ProviderLogger.w(TAG_PROVIDER_HTTP, "executeDirectRequest",
@@ -1041,16 +1122,27 @@ class ProviderHttpService private constructor(
     internal suspend fun executePostRequest(url: String, data: Map<String, String>, referer: String? = null, customHeaders: Map<String, String> = emptyMap(), rewriteDomain: Boolean = false): RequestResult {
         return try {
             val targetUrl = if (rewriteDomain) rewriteUrlIfNeeded(url) else url
-            val headers = sessionState.buildHeaders().toMutableMap()
-            if (referer != null) headers["Referer"] = referer
+            val urlDomain = try { java.net.URL(targetUrl).host } catch (_: Exception) { null }
+            val callerExplicitCookie = customHeaders.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
+            val callerExplicitUa = customHeaders.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            val effectiveUa = callerExplicitUa ?: sessionState.userAgent
+
+            val headers = LinkedHashMap(sessionState.buildHeaders()).apply {
+                remove("Cookie")
+                put("User-Agent", effectiveUa)
+                put("Referer", referer ?: "https://${urlDomain ?: sessionState.domain}/")
+            }
             for ((k, v) in customHeaders) {
+                if (k.equals("Cookie", ignoreCase = true)) continue
+                val existing = headers.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+                if (existing != null && existing != k) headers.remove(existing)
                 headers[k] = v
             }
-            
+
             ProviderLogger.d(TAG_PROVIDER_HTTP, "executePostRequest", "Executing POST request",
                 "url" to targetUrl.take(80),
-                "domain" to sessionState.domain,
-                "hasCookie" to (headers["Cookie"] != null)
+                "domain" to (urlDomain ?: sessionState.domain),
+                "hasCookie" to (cookiesForHost(urlDomain).isNotEmpty() || !callerExplicitCookie.isNullOrBlank())
             )
 
             val formBody = okhttp3.FormBody.Builder().apply {
@@ -1059,11 +1151,18 @@ class ProviderHttpService private constructor(
                 }
             }.build()
 
-            val directClient = app.baseClient.newBuilder()
+            val clientBuilder = app.baseClient.newBuilder()
                 .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
                 .applyDnsPolicy()
                 .applyProviderTimeout()
-                .build()
+            attachPerHopSessionInterceptor(
+                builder = clientBuilder,
+                initialOriginHost = urlDomain ?: sessionState.domain,
+                userAgent = effectiveUa,
+                callerExplicitCookie = callerExplicitCookie,
+                cookiesForHost = ::cookiesForHost,
+            )
+            val directClient = clientBuilder.build()
 
             val headerBuilder = okhttp3.Headers.Builder()
             for ((k, v) in headers) {
@@ -1089,10 +1188,13 @@ class ProviderHttpService private constructor(
         val finalUrl = response.request.url.toString()
         
         val responseDomain = extractDomain(finalUrl)
-        val isProviderDomain = responseDomain.contains(sessionState.domain) || 
-                              config.trustedDomains.any { responseDomain.contains(it) }
-                              
-        if (isProviderDomain) {
+        val samePrimaryZone = SessionProvider.areSameRegistrableDomain(responseDomain, sessionState.domain)
+        val isTrustedSecondary = !samePrimaryZone && (
+            SessionProvider.isSameProviderBrand(responseDomain, sessionState.domain) ||
+                config.trustedDomains.any { responseDomain.contains(it, ignoreCase = true) }
+            )
+
+        if (samePrimaryZone || isTrustedSecondary) {
             val newCookies = mutableMapOf<String, String>()
             val cookieHeaders = response.headers("Set-Cookie")
             for (setCookie in cookieHeaders) {
@@ -1101,7 +1203,13 @@ class ProviderHttpService private constructor(
                     newCookies[parts[0].trim()] = parts[1].trim()
                 }
             }
-            if (newCookies.isNotEmpty()) updateCookies(newCookies, fromWebView = false)
+            if (newCookies.isNotEmpty()) {
+                if (samePrimaryZone) {
+                    updateCookies(newCookies, fromWebView = false)
+                } else {
+                    storeSecondaryHostCookies(responseDomain, newCookies, fromWebView = false)
+                }
+            }
         }
         
         val cfMitigated = response.header("cf-mitigated")
@@ -1119,68 +1227,104 @@ class ProviderHttpService private constructor(
     
     internal suspend fun solveCloudflareThenRequest(
         url: String,
-        allowedDomains: Set<String> = emptySet()
+        allowedDomains: Set<String> = emptySet(),
+        allowRewrite: Boolean = true,
+        promoteDomainOnSuccess: Boolean = false,
     ): RequestResult = cfSolveMutex.withLock {
         if (!config.webViewEnabled) return@withLock RequestResult.failure("WebView disabled")
-        
-        val targetUrl = rewriteUrlIfNeeded(url)
+
+        val targetUrl = if (allowRewrite) rewriteUrlIfNeeded(url) else url
         val breakerDomain = extractDomain(targetUrl)
+        val isPrimaryZone = breakerDomain.isBlank() ||
+            SessionProvider.areSameRegistrableDomain(breakerDomain, sessionState.domain)
 
         if (DomainCircuitBreaker.isOpen(breakerDomain)) {
             ProviderLogger.w(TAG_PROVIDER_HTTP, "solveCloudflareThenRequest",
                 "Circuit breaker is open — skipping CF WebView session", "domain" to breakerDomain)
             return@withLock RequestResult.failure("CF Bypass skipped (circuit breaker open)")
         }
-        
-        // Guard: if valid cookies already exist from a very recent solve (< 10s),
-        // skip re-invalidation — a concurrent solve likely just succeeded.
-        val cookieAge = System.currentTimeMillis() - sessionState.cookieTimestamp
-        if (sessionState.cookies.isNotEmpty() && cookieAge < 10_000L) {
+
+        // Host-scoped freshness guard: only skip solve if THIS specific zone was solved < 10s ago!
+        val hostCookieAge = if (isPrimaryZone) {
+            if (sessionState.cookies.isNotEmpty() && sessionState.cookieTimestamp > 0L) {
+                System.currentTimeMillis() - sessionState.cookieTimestamp
+            } else null
+        } else {
+            SessionProvider.getHostCookieAgeMs(breakerDomain)
+        }
+
+        if (hostCookieAge != null && hostCookieAge < 10_000L) {
             ProviderLogger.i(TAG_PROVIDER_HTTP, "solveCloudflareThenRequest",
-                "Skipping CF solve — fresh cookies exist (${cookieAge}ms old), retrying HTTP",
-                "domain" to sessionState.domain)
-            val retryResult = executeDirectRequest(targetUrl, rewriteDomain = true)
+                "Skipping CF solve — fresh cookies exist for $breakerDomain (${hostCookieAge}ms old), retrying HTTP",
+                "domain" to breakerDomain, "isPrimaryZone" to isPrimaryZone)
+            val retryResult = executeDirectRequest(targetUrl, rewriteDomain = false)
             if (retryResult.success) return@withLock retryResult
-            // If retry still fails (cookies expired or invalid), fall through to full CF solve
             ProviderLogger.d(TAG_PROVIDER_HTTP, "solveCloudflareThenRequest",
-                "Retry with existing cookies failed, proceeding with full CF solve")
+                "Retry with existing cookies failed for $breakerDomain, proceeding with full CF solve")
         }
 
         // Release any cached hidden WebView in ChromiumFetcher before launching CfBypassEngine
         // so low-RAM old Android TVs never hold two live WebView instances simultaneously.
         chromiumFetcher.release()
 
-        // Invalidate current session before WebView attempt
-        invalidateSession("Preparing for CF solve")
-        
-        // Clear system cookies too
+        val previousPrimarySnapshot = sessionState
+        if (isPrimaryZone || promoteDomainOnSuccess) {
+            invalidateSession("Preparing for CF solve on $breakerDomain")
+        } else {
+            // Secondary archive/mirror host (e.g. fasel-hds.care while primary is faslhds.cam):
+            // NEVER wipe primary sessionState! Only clear the secondary host's own stale cookies.
+            SessionProvider.invalidateHostCookies(breakerDomain)
+            cookieManager.invalidate("https://$breakerDomain", "Preparing for secondary host CF solve")
+        }
         clearSystemCookies(targetUrl)
-        
+
+        val effectiveAllowedDomains = buildSet {
+            addAll(allowedDomains)
+            SessionProvider.extractRegistrableDomain(targetUrl).takeIf { it.isNotBlank() }?.let { add(it) }
+            SessionProvider.extractRegistrableDomain(sessionState.domain).takeIf { it.isNotBlank() }?.let { add(it) }
+        }
+
         val mode = if (config.skipHeadless) Mode.FULLSCREEN else Mode.HEADLESS
-        
+
         val result = cfBypassEngine.runSession(
             url = targetUrl,
             mode = mode,
             userAgent = sessionState.userAgent,
             exitCondition = ExitCondition.PageLoaded,
             timeout = if (mode == Mode.FULLSCREEN) 120_000L else 30_000L,
-            allowedDomains = allowedDomains
+            allowedDomains = effectiveAllowedDomains
         )
-        
+
         when (result) {
             is WebViewResult.Success -> {
-                updateCookies(result.cookies, fromWebView = true)
-                chromiumFetcher.markChallengeSolved(breakerDomain)
+                val solvedHost = result.finalUrl?.let { extractDomain(it) }
+                    ?.takeIf { it.isNotBlank() && DomainManager.isValidProviderDomain(it) }
+                    ?: breakerDomain
+
+                if (isPrimaryZone || promoteDomainOnSuccess) {
+                    if (promoteDomainOnSuccess && solvedHost.isNotBlank() && solvedHost != sessionState.domain) {
+                        updateDomain(solvedHost)
+                        domainManager.updateDomain(solvedHost)
+                        domainManager.syncToRemote()
+                    }
+                    updateCookies(result.cookies, fromWebView = true)
+                } else {
+                    // Restore primary session safety & store solved cookies strictly for secondary host!
+                    storeSecondaryHostCookies(solvedHost, result.cookies, fromWebView = true)
+                    if (solvedHost != breakerDomain && breakerDomain.isNotBlank()) {
+                        storeSecondaryHostCookies(breakerDomain, result.cookies, fromWebView = true)
+                    }
+                }
+
+                chromiumFetcher.markChallengeSolved(solvedHost)
+                DomainCircuitBreaker.recordSuccess(solvedHost)
                 DomainCircuitBreaker.recordSuccess(breakerDomain)
-                // CRITICAL: Do NOT call checkAndUpdateDomain here.
-                // CF bypass WebView may navigate to cloudflare.com / challenges.cloudflare.com
-                // during the challenge. If we detect a domain change from the CF solve's finalUrl,
-                // we'd incorrectly save "cloudflare.com" as the provider domain.
-                // Domain detection should only happen on normal HTTP redirects.
                 RequestResult.success(result.html, 200, result.finalUrl)
             }
             is WebViewResult.Cancelled -> {
-                // User pressed back on CF dialog — return failure cleanly, no side effects
+                if ((isPrimaryZone || promoteDomainOnSuccess) && previousPrimarySnapshot.cookies.isNotEmpty()) {
+                    restoreSession(previousPrimarySnapshot, "User cancelled CF dialog")
+                }
                 ProviderLogger.i(TAG_PROVIDER_HTTP, "solveCloudflareThenRequest", "User cancelled CF bypass")
                 RequestResult.failure("User cancelled CF bypass")
             }
@@ -1370,6 +1514,54 @@ class ProviderHttpService private constructor(
     
     companion object {
         private val instances = mutableMapOf<String, ProviderHttpService>()
+
+        /**
+         * Attaches a per-hop OkHttp network interceptor that:
+         * 1. Strips any inherited `Cookie` header across `301`/`302` cross-domain redirects so
+         *    Domain A's `cf_clearance` is never leaked onto Domain B.
+         * 2. Injects cookies scoped strictly to each hop's host (`hopReq.url.host`).
+         * 3. Enforces a single case-insensitive `User-Agent` header (preventing duplicate
+         *    `"User-Agent"` + `"user-agent"` headers) and keeps `Referer` aligned on redirect hops.
+         */
+        internal fun attachPerHopSessionInterceptor(
+            builder: okhttp3.OkHttpClient.Builder,
+            initialOriginHost: String?,
+            userAgent: String,
+            callerExplicitCookie: String? = null,
+            cookiesForHost: (String) -> Map<String, String>,
+        ): okhttp3.OkHttpClient.Builder {
+            val cleanInitial = initialOriginHost?.let { SessionProvider.cleanHost(it) }.orEmpty()
+            return builder.addNetworkInterceptor { hopChain ->
+                val hopReq = hopChain.request()
+                val hopHost = hopReq.url.host
+                val sameZoneAsInitial = cleanInitial.isNotBlank() &&
+                    SessionProvider.areSameRegistrableDomain(hopHost, cleanInitial)
+
+                val cookieHeader = if (sameZoneAsInitial && !callerExplicitCookie.isNullOrBlank()) {
+                    callerExplicitCookie
+                } else {
+                    val map = cookiesForHost(hopHost)
+                    if (map.isNotEmpty()) map.entries.joinToString("; ") { "${it.key}=${it.value}" } else null
+                }
+
+                val rebuilt = hopReq.newBuilder().apply {
+                    removeHeader("Cookie")
+                    if (!cookieHeader.isNullOrBlank()) {
+                        header("Cookie", cookieHeader)
+                    }
+                    if (userAgent.isNotBlank()) {
+                        header("User-Agent", userAgent)
+                    }
+                    if (!sameZoneAsInitial && cleanInitial.isNotBlank()) {
+                        val prevRef = hopReq.header("Referer").orEmpty()
+                        if (prevRef.isNotBlank() && SessionProvider.areSameRegistrableDomain(prevRef, cleanInitial)) {
+                            header("Referer", "https://$hopHost/")
+                        }
+                    }
+                }.build()
+                hopChain.proceed(rebuilt)
+            }
+        }
 
         /**
          * How much of a refused body [getRaw] peeks at to recognise a Cloudflare block.

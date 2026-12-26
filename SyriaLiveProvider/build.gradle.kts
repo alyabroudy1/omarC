@@ -1,4 +1,4 @@
-version = 11
+version = 12
 
 // Include shared source directory
 android {

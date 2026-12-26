@@ -154,7 +154,7 @@ class FaselHDV2 : BaseProvider() {
             return items.map { item ->
                 newMovieSearchResponse(item.title, item.url, if (item.isMovie) TvType.Movie else TvType.TvSeries) {
                     this.posterUrl = item.posterUrl
-                    this.posterHeaders = httpService.getImageHeaders()
+                    this.posterHeaders = httpService.getImageHeadersForUrl(item.posterUrl)
                 }
             }
         } catch (e: Exception) {
@@ -206,7 +206,7 @@ class FaselHDV2 : BaseProvider() {
             return items.map { item ->
                 newMovieSearchResponse(item.title, item.url, if (item.isMovie) TvType.Movie else TvType.TvSeries) {
                     this.posterUrl = item.posterUrl
-                    this.posterHeaders = httpService.getImageHeaders()
+                    this.posterHeaders = httpService.getImageHeadersForUrl(item.posterUrl)
                 }
             }
         } catch (e: com.cloudstream.shared.service.CloudflareBlockedSearchException) {

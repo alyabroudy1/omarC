@@ -1,5 +1,5 @@
 
-version = 3 // Current e.cimalight.co domain and card/player selectors
+version = 4 // Current e.cimalight.co domain and card/player selectors
 
 plugins {
     id("com.android.library")

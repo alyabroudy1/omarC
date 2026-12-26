@@ -340,8 +340,8 @@ abstract class LazyExtractor : ExtractorApi() {
                 put("User-Agent", ua)
                 ProviderLogger.d(TAG, "fetchEmbedUrl", "Using UA from SessionProvider", "uaHash" to ua.hashCode())
                 
-                // Add cookies from SessionProvider (critical for cf_clearance)
-                val cookies = SessionProvider.buildCookieHeader()
+                // Add host-scoped cookies from SessionProvider (critical for cf_clearance)
+                val cookies = SessionProvider.buildCookieHeaderForUrl(baseUrl) ?: SessionProvider.buildCookieHeader()
                 if (!cookies.isNullOrBlank()) {
                     put("Cookie", cookies)
                     ProviderLogger.d(TAG, "fetchEmbedUrl", "Added session cookies", "cookieLen" to cookies.length, "hasCfClearance" to cookies.contains("cf_clearance"))

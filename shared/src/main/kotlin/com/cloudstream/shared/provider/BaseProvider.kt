@@ -147,7 +147,7 @@ abstract class BaseProvider : MainAPI() {
                         val type = if (item.isMovie) TvType.Movie else TvType.TvSeries
                         newMovieSearchResponse(item.title, item.url, type) {
                             this.posterUrl = item.posterUrl
-                            this.posterHeaders = httpService.getImageHeaders()
+                            this.posterHeaders = httpService.getImageHeadersForUrl(item.posterUrl)
                             
                         }
                     }
@@ -208,7 +208,7 @@ abstract class BaseProvider : MainAPI() {
             val results = items.map { item ->
                 newMovieSearchResponse(item.title, item.url, if (item.isMovie) TvType.Movie else TvType.TvSeries) {
                     this.posterUrl = item.posterUrl
-                    this.posterHeaders = httpService.getImageHeaders()
+                    this.posterHeaders = httpService.getImageHeadersForUrl(item.posterUrl)
                 }
             }
             return newSearchResponseList(results, hasNext)
@@ -476,7 +476,7 @@ abstract class BaseProvider : MainAPI() {
                 val movieDataUrl = data.watchUrl ?: data.url
                 newMovieLoadResponse(data.title, data.url, TvType.Movie, movieDataUrl) {
                     this.posterUrl = data.posterUrl
-                    this.posterHeaders = httpService.getImageHeaders()
+                    this.posterHeaders = httpService.getImageHeadersForUrl(data.posterUrl)
                     this.plot = data.plot
                     this.tags = data.tags
                     this.year = data.year
@@ -495,7 +495,7 @@ abstract class BaseProvider : MainAPI() {
                 
                 newTvSeriesLoadResponse(data.title, data.url, TvType.TvSeries, episodeList) {
                     this.posterUrl = data.posterUrl
-                    this.posterHeaders = httpService.getImageHeaders()
+                    this.posterHeaders = httpService.getImageHeadersForUrl(data.posterUrl)
                     this.plot = data.plot
                     this.tags = data.tags
                     this.year = data.year

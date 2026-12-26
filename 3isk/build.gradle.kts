@@ -1,4 +1,4 @@
-version = 4 // Search pagination
+version = 5 // Search pagination
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")

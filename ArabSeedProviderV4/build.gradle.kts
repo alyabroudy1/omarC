@@ -1,4 +1,4 @@
-version = 11 // Round 18: ?s= search fix
+version = 12 // Round 18: ?s= search fix
 
 // Include shared source directory
 android {

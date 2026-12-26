@@ -1,0 +1,1879 @@
+﻿<!-- tvweb-version: 1.0.0 -->
+<!DOCTYPE html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CloudStream TV</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #080a10; min-height: 100%; }
+  body {
+    background: #080a10;
+    color: #f5f7fb;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", Arial, sans-serif;
+    overflow-x: hidden;
+    min-height: 100%;
+    font-size: 18px;
+  }
+
+  /* Top Bar */
+  .topbar {
+    position: sticky;
+    top: 0; left: 0; right: 0;
+    z-index: 60;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    padding: 14px 28px;
+    background: #0b0e17;
+    border-bottom: 1px solid #1e2538;
+  }
+  .topbar > * { margin-right: 10px; margin-bottom: 4px; }
+  html[dir="rtl"] .topbar > * { margin-right: 0; margin-left: 10px; }
+  .brand {
+    font-size: 23px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    color: #ffb300;
+    white-space: nowrap;
+  }
+  .btn, .nav-input {
+    background: #131722;
+    color: #f5f7fb;
+    border: 2px solid #262f45;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+  }
+  .btn.primary {
+    background: #ffb300;
+    color: #0b0d14;
+    border-color: #ffb300;
+  }
+  .btn.active-tab {
+    border-color: #ffb300;
+    color: #ffb300;
+    background: #2b2310;
+  }
+  .nav-input {
+    -webkit-flex: 1;
+    flex: 1;
+    min-width: 190px;
+    max-width: 420px;
+    font-weight: 500;
+  }
+
+  .focusable:focus, .btn:focus, .nav-input:focus,
+  .card:focus, .ep-btn:focus, .srv-btn:focus, .prov-tile:focus,
+  .btn:hover, .card:hover, .ep-btn:hover, .srv-btn:hover, .prov-tile:hover {
+    outline: none;
+    border-color: #ffb300 !important;
+    box-shadow: 0 0 0 3px rgba(255, 179, 0, 0.5);
+    -webkit-transform: scale(1.03);
+    transform: scale(1.03);
+    z-index: 8;
+  }
+
+  .main { padding: 18px 28px 80px; }
+
+  .status-bar {
+    padding: 14px 20px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    background: #171e30;
+    border: 1px solid #2a3552;
+    color: #d7e0f2;
+    font-size: 16px;
+    font-weight: 600;
+    display: none;
+  }
+  .status-bar.error { background: #331920; color: #ff8a80; border-color: #662936; }
+  .status-bar.show { display: block; }
+
+  /* Featured Hero Banner */
+  .hero-banner {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #121726;
+    border: 1px solid #242d44;
+    margin-bottom: 30px;
+    min-height: 270px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    padding: 26px 32px;
+  }
+  .hero-bg {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.25;
+    z-index: 0;
+  }
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    width: 100%;
+  }
+  .hero-poster {
+    width: 160px;
+    height: 235px;
+    object-fit: cover;
+    border-radius: 12px;
+    margin-right: 26px;
+    background: #101420;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+  }
+  html[dir="rtl"] .hero-poster { margin-right: 0; margin-left: 26px; }
+  .hero-info { -webkit-flex: 1; flex: 1; min-width: 220px; }
+  .hero-badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: #2b2310;
+    color: #ffb300;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 10px;
+  }
+  .hero-title {
+    font-size: 30px;
+    font-weight: 900;
+    line-height: 1.2;
+    margin-bottom: 16px;
+    color: #ffffff;
+  }
+  .hero-cta { padding: 14px 28px; font-size: 18px; border-radius: 12px; }
+
+  /* Shelves + Giant Edge Paddles */
+  .section { margin-bottom: 30px; }
+  .section-title {
+    font-size: 21px;
+    font-weight: 800;
+    margin-bottom: 12px;
+    color: #ffffff;
+  }
+  .row-shell { position: relative; }
+  .row {
+    display: -webkit-flex;
+    display: flex;
+    overflow-x: auto;
+    padding: 10px 56px 14px;
+  }
+  .row::-webkit-scrollbar { display: none; }
+  .paddle {
+    position: absolute;
+    top: 10px; bottom: 14px;
+    width: 48px;
+    z-index: 15;
+    background: rgba(8, 10, 16, 0.82);
+    color: #ffffff;
+    border: 2px solid #2b3550;
+    border-radius: 10px;
+    font-size: 30px;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+    line-height: 240px;
+  }
+  .paddle.left { left: 0; }
+  .paddle.right { right: 0; }
+  .paddle:hover, .paddle:focus {
+    background: #ffb300;
+    color: #0b0d14;
+    border-color: #ffb300;
+    outline: none;
+  }
+
+  /* Poster Cards */
+  .card {
+    position: relative;
+    -webkit-flex: 0 0 185px;
+    flex: 0 0 185px;
+    width: 185px;
+    height: 275px;
+    margin-right: 16px;
+    background: #191f2e;
+    border: 3px solid transparent;
+    border-radius: 14px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  html[dir="rtl"] .card { margin-right: 0; margin-left: 16px; }
+  .card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #101420;
+    display: block;
+  }
+  .card-grad {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 34px 10px 10px;
+    background: linear-gradient(transparent, rgba(6, 8, 14, 0.95) 65%);
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+    max-height: 38px;
+    overflow: hidden;
+  }
+  .card-sub {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffb300;
+  }
+  .card.load-more-card {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    border: 2px dashed #ffb300;
+    background: #1e1c14;
+    color: #ffb300;
+    font-size: 18px;
+    font-weight: 800;
+    text-align: center;
+    padding: 16px;
+  }
+
+  /* Details View */
+  .details-view { display: none; }
+  .details-top { margin-bottom: 18px; }
+  .details-hero {
+    position: relative;
+    overflow: hidden;
+    background: #131722;
+    border: 1px solid #242e47;
+    padding: 26px;
+    border-radius: 18px;
+    margin-bottom: 24px;
+  }
+  .details-bg {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.2;
+    z-index: 0;
+  }
+  .details-hero-inner {
+    position: relative;
+    z-index: 2;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .details-poster {
+    width: 220px;
+    height: 325px;
+    object-fit: cover;
+    border-radius: 14px;
+    background: #101420;
+    margin-right: 26px;
+    margin-bottom: 14px;
+  }
+  html[dir="rtl"] .details-poster { margin-right: 0; margin-left: 26px; }
+  .details-meta { -webkit-flex: 1; flex: 1; min-width: 260px; }
+  .details-meta h1 { font-size: 30px; font-weight: 900; margin-bottom: 10px; }
+  .details-tags { color: #ffb300; font-size: 16px; font-weight: 700; margin-bottom: 14px; }
+  .details-plot { color: #d0d8e8; line-height: 1.65; font-size: 16px; margin-bottom: 20px; max-width: 820px; }
+  .ep-grid {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin: -6px;
+  }
+  .ep-btn {
+    width: 235px;
+    margin: 6px;
+    background: #191f2e;
+    color: #f5f7fb;
+    border: 2px solid #262f45;
+    border-radius: 12px;
+    padding: 16px 18px;
+    text-align: left;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  html[dir="rtl"] .ep-btn { text-align: right; }
+
+  /* Provider Picker Modal */
+  .prov-modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 190;
+    background: rgba(6, 8, 14, 0.96);
+    display: none;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    padding: 24px 32px;
+  }
+  .prov-modal.show { display: -webkit-flex; display: flex; }
+  .prov-header {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #242e47;
+  }
+  .prov-header-title { font-size: 24px; font-weight: 900; color: #ffb300; }
+  .prov-header-actions .btn { margin-left: 10px; }
+  html[dir="rtl"] .prov-header-actions .btn { margin-left: 0; margin-right: 10px; }
+  .prov-grid {
+    -webkit-flex: 1;
+    flex: 1;
+    overflow-y: auto;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    -webkit-align-content: flex-start;
+    align-content: flex-start;
+    padding-bottom: 24px;
+  }
+  .prov-tile {
+    width: 220px;
+    margin: 7px;
+    padding: 15px 16px;
+    background: #191f2e;
+    color: #f5f7fb;
+    border: 2px solid #262f45;
+    border-radius: 12px;
+    text-align: left;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  html[dir="rtl"] .prov-tile { text-align: right; }
+  .prov-tile.active { border-color: #ffb300; background: #2b2310; color: #ffb300; }
+
+  /* Cloudflare Modal */
+  .cf-modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 180;
+    background: rgba(6, 8, 14, 0.88);
+    display: none;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .cf-modal.show { display: -webkit-flex; display: flex; }
+  .cf-card {
+    max-width: 640px;
+    width: 100%;
+    padding: 30px;
+    background: #131722;
+    border: 2px solid #ffb300;
+    border-radius: 18px;
+    text-align: center;
+  }
+  .cf-actions { margin-top: 22px; }
+  .cf-actions .btn { margin: 0 8px; }
+
+  /* Fullscreen Player Overlay */
+  .player-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 200;
+    background: #000000;
+    display: none;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+  }
+  .player-overlay.show { display: -webkit-flex; display: flex; }
+  #tvVideo {
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    object-fit: contain;
+    cursor: pointer;
+  }
+  .yt-bar {
+    display: none;
+    -webkit-align-items: center;
+    align-items: center;
+    padding: 12px 24px;
+    background: #0c0f18;
+    border-bottom: 1px solid #242e47;
+    z-index: 220;
+  }
+  .yt-bar.show { display: -webkit-flex; display: flex; }
+  .yt-bar-title { font-size: 19px; font-weight: 800; color: #ffffff; margin: 0 16px; }
+
+  .player-hud-top {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 20px 28px 34px;
+    background: linear-gradient(rgba(0,0,0,0.9), transparent);
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    z-index: 215;
+  }
+  .player-hud-top.hidden { opacity: 0; pointer-events: none; }
+  .player-title { font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 16px; }
+
+  .player-hud {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    padding: 26px 28px 26px;
+    background: linear-gradient(transparent, rgba(0,0,0,0.94) 35%);
+    z-index: 215;
+  }
+  .player-hud.hidden { opacity: 0; pointer-events: none; }
+
+  .seek-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin-bottom: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #e4eaf7;
+  }
+  .seek-bar {
+    -webkit-flex: 1;
+    flex: 1;
+    height: 14px;
+    margin: 0 14px;
+    background: rgba(255,255,255,0.22);
+    border-radius: 7px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .seek-fill { height: 100%; width: 0%; background: #ffb300; border-radius: 7px; }
+
+  .hud-controls {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    -webkit-align-items: center;
+    align-items: center;
+  }
+  .hud-controls > *, #serverBtns > *, #subBtns > * { margin-right: 10px; margin-bottom: 8px; }
+  html[dir="rtl"] .hud-controls > *, html[dir="rtl"] #serverBtns > *, html[dir="rtl"] #subBtns > * { margin-right: 0; margin-left: 10px; }
+  .srv-btn {
+    background: #1c2336;
+    color: #ffffff;
+    border: 2px solid #3c4a6e;
+    border-radius: 10px;
+    padding: 11px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .srv-btn.primary { background: #ffb300; color: #0b0d14; border-color: #ffb300; }
+  .srv-btn.active { border-color: #ffb300; color: #ffb300; background: #2b2310; }
+
+  .player-toast {
+    position: fixed;
+    top: 50%; left: 50%;
+    -webkit-transform: translate(-50%, -50%);
+    transform: translate(-50%, -50%);
+    background: rgba(14, 18, 28, 0.94);
+    border: 2px solid #ffb300;
+    color: #ffffff;
+    padding: 14px 28px;
+    border-radius: 14px;
+    font-size: 20px;
+    font-weight: 800;
+    display: none;
+    z-index: 250;
+    pointer-events: none;
+  }
+  .player-toast.show { display: block; }
+</style>
+</head>
+<body>
+  <div class="topbar" id="topbar">
+    <div class="brand">CloudStream TV</div>
+    <button class="btn" id="btnBack" tabindex="0" title="Back">&#8592;</button>
+    <button class="btn active-tab" id="btnHome" tabindex="0">Home</button>
+    <button class="btn" id="btnProviders" tabindex="0">Providers &#9662;</button>
+    <input class="nav-input" id="searchInput" type="text" placeholder="Search movies &amp; series..." tabindex="0" />
+    <button class="btn primary" id="btnSearch" tabindex="0">Search</button>
+    <button class="btn" id="btnPageUp" tabindex="0" title="Page Up">&#9650;</button>
+    <button class="btn" id="btnPageDown" tabindex="0" title="Page Down">&#9660;</button>
+    <button class="btn" id="btnRtl" tabindex="0">RTL / LTR</button>
+  </div>
+
+  <div class="main">
+    <div id="statusBar" class="status-bar"></div>
+    <div id="browseView"></div>
+    <div id="detailsView" class="details-view"></div>
+  </div>
+
+  <div id="providerModal" class="prov-modal">
+    <div class="prov-header">
+      <div class="prov-header-title">Choose Provider</div>
+      <div class="prov-header-actions">
+        <button class="btn" id="provUp" tabindex="0" title="Scroll Up">&#9650;</button>
+        <button class="btn" id="provDown" tabindex="0" title="Scroll Down">&#9660;</button>
+        <button class="btn primary" id="provClose" tabindex="0">&#10005; Close</button>
+      </div>
+    </div>
+    <div id="providerGrid" class="prov-grid"></div>
+  </div>
+
+  <div id="cfModal" class="cf-modal">
+    <div class="cf-card">
+      <div style="font-size:26px;font-weight:900;color:#ffb300;margin-bottom:12px;">Cloudflare Check Sent to Phone</div>
+      <div style="font-size:17px;color:#cfd8dc;line-height:1.6;">Open the notification on your phone and complete the verification.<br/>Your TV will continue automatically as soon as it is solved.</div>
+      <div class="cf-actions">
+        <button id="cfRetryBtn" class="btn primary" tabindex="0">Retry Now</button>
+        <button id="cfCancelBtn" class="btn" tabindex="0">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="playerOverlay" class="player-overlay">
+    <div id="playerToast" class="player-toast"></div>
+    <div id="ytBar" class="yt-bar">
+      <button class="srv-btn primary" id="ytBack" tabindex="0">&#8592; Back</button>
+      <div id="ytTitle" class="yt-bar-title"></div>
+    </div>
+    <iframe id="ytFrame" style="display:none;width:100%;flex:1;border:0;background:#000;" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>
+
+    <div id="playerHudTop" class="player-hud-top">
+      <button class="srv-btn primary" id="pBackTop" tabindex="0">&#8592; Back</button>
+      <div id="playerTitle" class="player-title"></div>
+    </div>
+
+    <video id="tvVideo" playsinline crossorigin="anonymous"></video>
+
+    <div id="playerHud" class="player-hud">
+      <div class="seek-row">
+        <span id="timeCur">00:00</span>
+        <div class="seek-bar" id="seekBar"><div class="seek-fill" id="seekFill"></div></div>
+        <span id="timeDur">00:00</span>
+      </div>
+      <div class="hud-controls" id="hudControls">
+        <button class="srv-btn" id="pRw" tabindex="0">-15s</button>
+        <button class="srv-btn primary" id="pPlayPause" tabindex="0">Play / Pause</button>
+        <button class="srv-btn" id="pFf" tabindex="0">+30s</button>
+        <button class="srv-btn" id="pMute" tabindex="0">Sound</button>
+        <button class="srv-btn" id="pFs" tabindex="0">Fullscreen</button>
+        <button class="srv-btn" id="pBack" tabindex="0">Close</button>
+        <span id="serverBtns" style="display:flex;flex-wrap:wrap;"></span>
+        <span id="subBtns" style="display:flex;flex-wrap:wrap;"></span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function() {
+  var statusBar = document.getElementById('statusBar');
+  var browseView = document.getElementById('browseView');
+  var detailsView = document.getElementById('detailsView');
+  var btnProviders = document.getElementById('btnProviders');
+  var providerModal = document.getElementById('providerModal');
+  var providerGrid = document.getElementById('providerGrid');
+  var searchInput = document.getElementById('searchInput');
+  var playerOverlay = document.getElementById('playerOverlay');
+  var playerHud = document.getElementById('playerHud');
+  var playerHudTop = document.getElementById('playerHudTop');
+  var playerToast = document.getElementById('playerToast');
+  var video = document.getElementById('tvVideo');
+  var ytBar = document.getElementById('ytBar');
+  var ytFrame = document.getElementById('ytFrame');
+  var cfModal = document.getElementById('cfModal');
+
+  var navToken = 0;
+  var providers = [];
+  var currentProvider = '';
+  var currentMode = 'home';
+  var lastBrowseMode = 'home';
+  var lastBrowseKey = '';
+  var lastDetailsKey = '';
+  var savedBrowseScrollY = 0;
+  var savedDetailsScrollY = 0;
+  var currentLinks = [];
+  var currentSubs = [];
+  var currentLinkIdx = 0;
+  var hlsInstance = null;
+  var hudTimer = null;
+  var toastTimer = null;
+  var cfPollTimer = null;
+
+  function hasClass(el, cls) {
+    if (!el || !el.className) return false;
+    return (' ' + el.className + ' ').indexOf(' ' + cls + ' ') !== -1;
+  }
+  function addClass(el, cls) {
+    if (!el || hasClass(el, cls)) return;
+    el.className = (el.className ? el.className + ' ' : '') + cls;
+  }
+  function removeClass(el, cls) {
+    if (!el || !el.className) return;
+    el.className = (' ' + el.className + ' ').replace(' ' + cls + ' ', ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function startsWithStr(str, prefix) {
+    return str && str.indexOf(prefix) === 0;
+  }
+  function findProvider(name) {
+    for (var i = 0; i < providers.length; i++) {
+      if (providers[i].name === name) return providers[i];
+    }
+    return null;
+  }
+
+  // Pure ES5 XMLHttpRequest JSON helper (works on Samsung Tizen 2.4/3.0/4.0+ and all old TVs!)
+  function xhrJson(url, onOk, onErr) {
+    var xhr = new XMLHttpRequest();
+    var sep = url.indexOf('?') === -1 ? '?' : '&';
+    xhr.open('GET', url + sep + '_ts=' + (new Date().getTime()), true);
+    xhr.timeout = 45000;
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState !== 4) return;
+      var data = null;
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { data = null; }
+      if (xhr.status >= 200 && xhr.status < 300 && data) {
+        onOk(data);
+      } else if (data && data.cfRequired) {
+        onOk(data);
+      } else {
+        var msg = (data && data.error) ? data.error : ('HTTP ' + (xhr.status || 'Network Error'));
+        if (onErr) onErr(msg);
+      }
+    };
+    xhr.onerror = function() { if (onErr) onErr('Network error'); };
+    xhr.ontimeout = function() { if (onErr) onErr('Request timed out'); };
+    try { xhr.send(null); } catch (e) { if (onErr) onErr(e.message || 'Send failed'); }
+  }
+
+  function setStatus(msg, isError) {
+    if (!msg) {
+      statusBar.className = 'status-bar';
+      statusBar.textContent = '';
+      return;
+    }
+    statusBar.textContent = msg;
+    statusBar.className = 'status-bar show' + (isError ? ' error' : '');
+  }
+
+  function showToast(msg) {
+    playerToast.textContent = msg;
+    addClass(playerToast, 'show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { removeClass(playerToast, 'show'); }, 2500);
+  }
+
+  function isHudHidden() {
+    return hasClass(playerHud, 'hidden');
+  }
+
+  function showHud() {
+    if (ytFrame.style.display === 'block') return;
+    removeClass(playerHud, 'hidden');
+    removeClass(playerHudTop, 'hidden');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(function() {
+      if (currentMode === 'player' && !video.paused) {
+        addClass(playerHud, 'hidden');
+        addClass(playerHudTop, 'hidden');
+      }
+    }, 5000);
+  }
+
+  function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '00:00';
+    var s = Math.floor(sec);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var r = s % 60;
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(r) : pad(m) + ':' + pad(r);
+  }
+
+  function hideCfModal() {
+    if (cfPollTimer) { clearTimeout(cfPollTimer); cfPollTimer = null; }
+    removeClass(cfModal, 'show');
+  }
+
+  function waitForPhoneCfSolve(cfId, token, onSolved) {
+    hideCfModal();
+    setStatus('Cloudflare check sent to phone — tap notification on your phone...', false);
+    addClass(cfModal, 'show');
+    var retryBtn = document.getElementById('cfRetryBtn');
+    var cancelBtn = document.getElementById('cfCancelBtn');
+    if (retryBtn) {
+      retryBtn.onclick = function() {
+        hideCfModal();
+        if (token === navToken) onSolved(null);
+      };
+      try { retryBtn.focus(); } catch (e) {}
+    }
+    if (cancelBtn) {
+      cancelBtn.onclick = function() {
+        hideCfModal();
+        setStatus('', false);
+      };
+    }
+
+    var attempts = 0;
+    function pollOnce() {
+      if (token !== navToken || !hasClass(cfModal, 'show')) return;
+      if (attempts >= 60) {
+        setStatus('Cloudflare check timed out. Tap Retry Now after solving on phone.', true);
+        return;
+      }
+      attempts++;
+      xhrJson('/api/cf-status?id=' + encodeURIComponent(cfId), function(st) {
+        if (token !== navToken || !hasClass(cfModal, 'show')) return;
+        if (st && st.solved) {
+          hideCfModal();
+          setStatus('Verified on phone! Loading...', false);
+          onSolved(st.result || null);
+          return;
+        }
+        cfPollTimer = setTimeout(pollOnce, 2000);
+      }, function() {
+        if (token === navToken && hasClass(cfModal, 'show')) {
+          cfPollTimer = setTimeout(pollOnce, 2000);
+        }
+      });
+    }
+    cfPollTimer = setTimeout(pollOnce, 2000);
+  }
+
+  function apiRequest(path, token, onSuccess, onError, onCfRetry) {
+    xhrJson(path, function(data) {
+      if (token !== null && token !== navToken) return;
+      if (data && data.cfRequired && data.cfId && onCfRetry) {
+        waitForPhoneCfSolve(data.cfId, token !== null ? token : navToken, onCfRetry);
+        return;
+      }
+      if (data && data.ok === false) {
+        if (onError) onError(data.error || 'Request failed');
+        return;
+      }
+      onSuccess(data);
+    }, function(errMsg) {
+      if (token !== null && token !== navToken) return;
+      if (onError) onError(errMsg);
+    });
+  }
+
+  function makeCard(item, sectionWrap) {
+    var card = document.createElement('div');
+    card.className = 'card focusable';
+    card.tabIndex = 0;
+
+    var img = document.createElement('img');
+    img.src = item.poster || '';
+    img.onerror = function() { img.style.background = '#1f263b'; img.removeAttribute('src'); };
+    card.appendChild(img);
+
+    var grad = document.createElement('div');
+    grad.className = 'card-grad';
+    var t = document.createElement('div');
+    t.className = 'card-title';
+    t.textContent = item.name || 'Untitled';
+    grad.appendChild(t);
+    if (item.isLazy) {
+      var sub = document.createElement('div');
+      sub.className = 'card-sub';
+      sub.textContent = 'Tap to solve Cloudflare';
+      grad.appendChild(sub);
+      card.onclick = function() { resolveLazyProvider(item.apiName, item.lazyQuery, sectionWrap); };
+    } else {
+      card.onclick = function() { openDetails(item.apiName, item.url, true); };
+    }
+    card.appendChild(grad);
+    return card;
+  }
+
+  function renderSections(sections, emptyMsg, showHero) {
+    browseView.innerHTML = '';
+    detailsView.style.display = 'none';
+    browseView.style.display = 'block';
+    if (!sections || !sections.length) {
+      setStatus(emptyMsg || 'Nothing found.', false);
+      return;
+    }
+    setStatus('');
+
+    if (showHero && sections[0] && sections[0].items && sections[0].items.length) {
+      var feat = null;
+      for (var fi = 0; fi < sections[0].items.length; fi++) {
+        if (!sections[0].items[fi].isLazy && sections[0].items[fi].poster) {
+          feat = sections[0].items[fi];
+          break;
+        }
+      }
+      if (!feat) feat = sections[0].items[0];
+      if (feat && !feat.isLazy) {
+        var hero = document.createElement('div');
+        hero.className = 'hero-banner';
+        var bg = document.createElement('div');
+        bg.className = 'hero-bg';
+        if (feat.poster) bg.style.backgroundImage = 'url("' + feat.poster.replace(/"/g, '') + '")';
+        hero.appendChild(bg);
+
+        var content = document.createElement('div');
+        content.className = 'hero-content';
+        if (feat.poster) {
+          var pImg = document.createElement('img');
+          pImg.className = 'hero-poster';
+          pImg.src = feat.poster;
+          content.appendChild(pImg);
+        }
+        var info = document.createElement('div');
+        info.className = 'hero-info';
+        var badge = document.createElement('div');
+        badge.className = 'hero-badge';
+        badge.textContent = 'Featured - ' + (feat.apiName || sections[0].name || 'Now Streaming');
+        var hTitle = document.createElement('div');
+        hTitle.className = 'hero-title';
+        hTitle.textContent = feat.name || 'Featured Title';
+        var cta = document.createElement('button');
+        cta.className = 'btn primary hero-cta';
+        cta.tabIndex = 0;
+        cta.textContent = 'Watch / Details';
+        (function(f) {
+          cta.onclick = function() { openDetails(f.apiName, f.url, true); };
+        })(feat);
+        info.appendChild(badge);
+        info.appendChild(hTitle);
+        info.appendChild(cta);
+        content.appendChild(info);
+        hero.appendChild(content);
+        browseView.appendChild(hero);
+      }
+    }
+
+    for (var si = 0; si < sections.length; si++) {
+      (function(sec) {
+        var wrap = document.createElement('div');
+        wrap.className = 'section';
+        var title = document.createElement('div');
+        title.className = 'section-title';
+        title.textContent = sec.name;
+        wrap.appendChild(title);
+
+        var shell = document.createElement('div');
+        shell.className = 'row-shell';
+
+        var row = document.createElement('div');
+        row.className = 'row';
+        var seenUrls = {};
+        var items = sec.items || [];
+        for (var ii = 0; ii < items.length; ii++) {
+          if (items[ii].url) seenUrls[items[ii].url] = true;
+          row.appendChild(makeCard(items[ii], wrap));
+        }
+
+        function attachLoadMore(pageNum, hasNext) {
+          var oldBtn = row.querySelector('.load-more-card');
+          if (oldBtn && oldBtn.parentNode) oldBtn.parentNode.removeChild(oldBtn);
+          if (!hasNext) return;
+          var more = document.createElement('div');
+          more.className = 'card load-more-card focusable';
+          more.tabIndex = 0;
+          more.innerHTML = '<div style="font-size:32px;margin-bottom:8px;">+</div><div>Load More<br/><span style="font-size:13px;color:#cfd8dc;">Page ' + (pageNum + 1) + '</span></div>';
+          more.onclick = function() {
+            more.textContent = 'Loading...';
+            var nextPage = pageNum + 1;
+            var url = '';
+            if (sec.searchQuery) {
+              url = '/api/search?q=' + encodeURIComponent(sec.searchQuery) +
+                '&api=' + encodeURIComponent(sec.apiName || sec.name) +
+                '&page=' + nextPage;
+            } else if (typeof sec.sectionIndex === 'number') {
+              url = '/api/home?api=' + encodeURIComponent(sec.apiName || currentProvider) +
+                '&section=' + sec.sectionIndex +
+                '&page=' + nextPage;
+            } else {
+              if (more.parentNode) more.parentNode.removeChild(more);
+              return;
+            }
+            apiRequest(url, null, function(res) {
+              var nextSec = null;
+              var list = res.sections || [];
+              for (var k = 0; k < list.length; k++) {
+                if (list[k].name === sec.name) { nextSec = list[k]; break; }
+              }
+              if (!nextSec && list.length) nextSec = list[0];
+              if (more.parentNode) more.parentNode.removeChild(more);
+              var addedCount = 0;
+              var nextItems = (nextSec && nextSec.items) ? nextSec.items : [];
+              for (var m = 0; m < nextItems.length; m++) {
+                if (nextItems[m].url && !seenUrls[nextItems[m].url]) {
+                  seenUrls[nextItems[m].url] = true;
+                  row.appendChild(makeCard(nextItems[m], wrap));
+                  addedCount++;
+                }
+              }
+              if (addedCount > 0 && nextSec && nextSec.hasNext) {
+                attachLoadMore(nextPage, true);
+              }
+            }, function() {
+              more.textContent = 'Retry Load More';
+            });
+          };
+          row.appendChild(more);
+        }
+        attachLoadMore(sec.page || 1, !!sec.hasNext);
+
+        var pLeft = document.createElement('button');
+        pLeft.className = 'paddle left';
+        pLeft.tabIndex = 0;
+        pLeft.innerHTML = '&#8249;';
+        pLeft.onclick = function() {
+          var d = Math.max(420, Math.round(row.clientWidth * 0.78));
+          row.scrollLeft -= d;
+        };
+
+        var pRight = document.createElement('button');
+        pRight.className = 'paddle right';
+        pRight.tabIndex = 0;
+        pRight.innerHTML = '&#8250;';
+        pRight.onclick = function() {
+          var d = Math.max(420, Math.round(row.clientWidth * 0.78));
+          row.scrollLeft += d;
+        };
+
+        shell.appendChild(pLeft);
+        shell.appendChild(row);
+        shell.appendChild(pRight);
+        wrap.appendChild(shell);
+        browseView.appendChild(wrap);
+      })(sections[si]);
+    }
+  }
+
+  try {
+    var savedDir = localStorage.getItem('cs_tv_dir');
+    if (savedDir === 'rtl' || savedDir === 'ltr') document.documentElement.dir = savedDir;
+  } catch (e) {}
+
+  function pushRoute(state, hash) {
+    try {
+      var targetHash = '#' + hash;
+      if (location.hash !== targetHash) {
+        history.pushState(state, '', targetHash);
+      } else {
+        history.replaceState(state, '', targetHash);
+      }
+    } catch (e) {}
+  }
+
+  function applyRouteFromHash(fallbackProvider) {
+    var h = (location.hash || '').replace(/^#/, '');
+    if (h === 'player') {
+      loadHome(fallbackProvider, false);
+      return;
+    }
+    if (startsWithStr(h, 'search/')) {
+      var q = decodeURIComponent(h.slice(7));
+      searchInput.value = q;
+      if (lastBrowseKey === 'search|' + q && browseView.children.length > 0) {
+        detailsView.style.display = 'none';
+        browseView.style.display = 'block';
+        currentMode = 'search';
+        window.scrollTo(0, savedBrowseScrollY);
+        return;
+      }
+      runSearch(q, false);
+      return;
+    }
+    if (startsWithStr(h, 'details/')) {
+      var rest = h.slice(8);
+      var sep = rest.indexOf('|');
+      if (sep > 0) {
+        var apiName = decodeURIComponent(rest.slice(0, sep));
+        var url = decodeURIComponent(rest.slice(sep + 1));
+        if (findProvider(apiName)) setCurrentProvider(apiName);
+        if (lastDetailsKey === apiName + '|' + url && detailsView.children.length > 0) {
+          browseView.style.display = 'none';
+          detailsView.style.display = 'block';
+          currentMode = 'details';
+          setStatus('');
+          window.scrollTo(0, savedDetailsScrollY);
+          return;
+        }
+        openDetails(apiName, url, false);
+        return;
+      }
+    }
+    if (startsWithStr(h, 'home/')) {
+      var hApi = decodeURIComponent(h.slice(5));
+      if (findProvider(hApi)) {
+        setCurrentProvider(hApi);
+        if (lastBrowseKey === 'home|' + hApi && browseView.children.length > 0) {
+          detailsView.style.display = 'none';
+          browseView.style.display = 'block';
+          currentMode = 'home';
+          addClass(document.getElementById('btnHome'), 'active-tab');
+          setStatus('');
+          window.scrollTo(0, savedBrowseScrollY);
+          return;
+        }
+        loadHome(hApi, false);
+        return;
+      }
+    }
+    loadHome(fallbackProvider, false);
+  }
+
+  function setCurrentProvider(name) {
+    currentProvider = name || '';
+    var p = findProvider(currentProvider);
+    btnProviders.textContent = (p ? (p.name + (p.lang ? ' (' + p.lang + ')' : '')) : (currentProvider || 'Providers')) + ' \u25BE';
+  }
+
+  function openProviderModal() {
+    providerGrid.innerHTML = '';
+    var activeTile = null;
+    for (var i = 0; i < providers.length; i++) {
+      (function(p) {
+        var tile = document.createElement('button');
+        tile.className = 'prov-tile' + (p.name === currentProvider ? ' active' : '');
+        tile.tabIndex = 0;
+        tile.textContent = p.name + (p.lang ? ' (' + p.lang + ')' : '');
+        tile.onclick = function() {
+          closeProviderModal();
+          setCurrentProvider(p.name);
+          loadHome(p.name, true);
+        };
+        providerGrid.appendChild(tile);
+        if (p.name === currentProvider) activeTile = tile;
+      })(providers[i]);
+    }
+    addClass(providerModal, 'show');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function() {
+      var target = activeTile || providerGrid.querySelector('.prov-tile');
+      if (target) focusAndScroll(target);
+    }, 30);
+  }
+
+  function closeProviderModal() {
+    removeClass(providerModal, 'show');
+    if (currentMode !== 'player') document.body.style.overflow = '';
+  }
+
+  btnProviders.onclick = openProviderModal;
+  document.getElementById('provClose').onclick = closeProviderModal;
+  document.getElementById('provUp').onclick = function() {
+    providerGrid.scrollTop -= Math.max(260, Math.round(providerGrid.clientHeight * 0.7));
+  };
+  document.getElementById('provDown').onclick = function() {
+    providerGrid.scrollTop += Math.max(260, Math.round(providerGrid.clientHeight * 0.7));
+  };
+
+  window.addEventListener('popstate', function() {
+    hideCfModal();
+    closeProviderModal();
+    ++navToken;
+    if (currentMode === 'player') closePlayer(true);
+    applyRouteFromHash(currentProvider || (providers[0] && providers[0].name) || '');
+  });
+
+  function loadProviders() {
+    setStatus('Loading providers...');
+    apiRequest('/api/providers', null, function(data) {
+      providers = data.providers || [];
+      if (providers.length > 0) {
+        var savedProv = null;
+        try { savedProv = localStorage.getItem('cs_tv_provider'); } catch (e) {}
+        var defName = savedProv || data.defaultProvider;
+        var homeProvider = findProvider(defName);
+        if (!homeProvider) {
+          for (var i = 0; i < providers.length; i++) {
+            if (providers[i].hasMainPage) { homeProvider = providers[i]; break; }
+          }
+        }
+        if (!homeProvider) homeProvider = providers[0];
+        setCurrentProvider(homeProvider.name);
+        applyRouteFromHash(homeProvider.name);
+      } else {
+        setStatus('No providers installed on phone.', true);
+      }
+    }, function(errMsg) {
+      setStatus('Failed to load providers: ' + errMsg, true);
+    });
+  }
+
+  function loadHome(apiName, push) {
+    if (!apiName) return;
+    if (typeof push === 'undefined') push = true;
+    hideCfModal();
+    var myToken = ++navToken;
+    currentMode = 'home';
+    lastBrowseMode = 'home';
+    lastBrowseKey = 'home|' + apiName;
+    try { localStorage.setItem('cs_tv_provider', apiName); } catch (e) {}
+    if (push) pushRoute({ mode: 'home', apiName: apiName }, 'home/' + encodeURIComponent(apiName));
+    addClass(document.getElementById('btnHome'), 'active-tab');
+    setStatus('Loading ' + apiName + '...');
+
+    apiRequest('/api/home?api=' + encodeURIComponent(apiName), myToken, function(data) {
+      renderSections(data.sections, 'No home sections available for ' + apiName, true);
+      window.scrollTo(0, 0);
+    }, function(errMsg) {
+      setStatus('Home load failed: ' + errMsg, true);
+    }, function(result) {
+      if (myToken !== navToken) return;
+      if (result && result.sections && result.sections.length) {
+        renderSections(result.sections, 'No home sections available for ' + apiName, true);
+      } else if (result) {
+        setStatus(result.error || ('No home sections available for ' + apiName), true);
+      } else {
+        loadHome(apiName, false);
+      }
+    });
+  }
+
+  function runSearch(query, push) {
+    var q = (query || '').replace(/^\s+|\s+$/g, '');
+    if (!q) return;
+    if (typeof push === 'undefined') push = true;
+    hideCfModal();
+    var myToken = ++navToken;
+    currentMode = 'search';
+    lastBrowseMode = 'search';
+    lastBrowseKey = 'search|' + q;
+    if (push) pushRoute({ mode: 'search', q: q }, 'search/' + encodeURIComponent(q));
+    removeClass(document.getElementById('btnHome'), 'active-tab');
+    setStatus('Searching "' + q + '" across providers...');
+
+    apiRequest('/api/search?q=' + encodeURIComponent(q), myToken, function(data) {
+      renderSections(data.sections, 'No results found for "' + q + '"', false);
+      window.scrollTo(0, 0);
+    }, function(errMsg) {
+      setStatus('Search failed: ' + errMsg, true);
+    });
+  }
+
+  function resolveLazyProvider(apiName, query, sectionEl) {
+    setStatus('Solving Cloudflare for ' + apiName + '...');
+    apiRequest('/api/search?q=' + encodeURIComponent('LAZY_BYPASS:' + query) + '&api=' + encodeURIComponent(apiName), null, function(data) {
+      var sec = (data.sections || [])[0];
+      if (!sec || !sec.items || !sec.items.length) {
+        setStatus('No results from ' + apiName, false);
+        if (sectionEl && sectionEl.parentNode) sectionEl.parentNode.removeChild(sectionEl);
+        return;
+      }
+      setStatus('');
+      var row = sectionEl.querySelector('.row');
+      row.innerHTML = '';
+      for (var i = 0; i < sec.items.length; i++) {
+        row.appendChild(makeCard(sec.items[i], sectionEl));
+      }
+    }, function(errMsg) {
+      setStatus('Cloudflare solve failed for ' + apiName + ': ' + errMsg, true);
+    });
+  }
+
+  function goBackFromDetails() {
+    if (history.length > 1 && location.hash.indexOf('#details/') === 0) {
+      history.back();
+    } else {
+      detailsView.style.display = 'none';
+      browseView.style.display = 'block';
+      currentMode = lastBrowseMode;
+      window.scrollTo(0, savedBrowseScrollY);
+    }
+  }
+
+  function openDetails(apiName, url, push) {
+    if (typeof push === 'undefined') push = true;
+    hideCfModal();
+    var myToken = ++navToken;
+    if (currentMode === 'home' || currentMode === 'search') {
+      savedBrowseScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    }
+    currentMode = 'details';
+    removeClass(document.getElementById('btnHome'), 'active-tab');
+    if (push) pushRoute({ mode: 'details', apiName: apiName, url: url }, 'details/' + encodeURIComponent(apiName) + '|' + encodeURIComponent(url));
+    setStatus('Loading details...');
+
+    apiRequest('/api/details?api=' + encodeURIComponent(apiName) + '&url=' + encodeURIComponent(url), myToken, function(d) {
+      lastDetailsKey = apiName + '|' + url;
+      setStatus('');
+      browseView.style.display = 'none';
+      detailsView.style.display = 'block';
+      detailsView.innerHTML = '';
+      window.scrollTo(0, 0);
+
+      var topRow = document.createElement('div');
+      topRow.className = 'details-top';
+      var backBtn = document.createElement('button');
+      backBtn.className = 'btn';
+      backBtn.tabIndex = 0;
+      backBtn.innerHTML = '&#8592; Back';
+      backBtn.onclick = goBackFromDetails;
+      topRow.appendChild(backBtn);
+      detailsView.appendChild(topRow);
+
+      var hero = document.createElement('div');
+      hero.className = 'details-hero';
+      var dbg = document.createElement('div');
+      dbg.className = 'details-bg';
+      if (d.poster) dbg.style.backgroundImage = 'url("' + d.poster.replace(/"/g, '') + '")';
+      hero.appendChild(dbg);
+
+      var inner = document.createElement('div');
+      inner.className = 'details-hero-inner';
+      var img = document.createElement('img');
+      img.className = 'details-poster';
+      img.src = d.poster || '';
+      var meta = document.createElement('div');
+      meta.className = 'details-meta';
+      var h1 = document.createElement('h1');
+      h1.textContent = d.title || 'Untitled';
+      var tags = document.createElement('div');
+      tags.className = 'details-tags';
+      var tagParts = [];
+      if (d.apiName) tagParts.push(d.apiName);
+      if (d.year) tagParts.push(d.year);
+      if (d.type) tagParts.push(d.type);
+      tags.textContent = tagParts.join(' - ');
+      var plot = document.createElement('div');
+      plot.className = 'details-plot';
+      plot.textContent = d.plot || '';
+      meta.appendChild(h1);
+      meta.appendChild(tags);
+      meta.appendChild(plot);
+
+      var playBtn = document.createElement('button');
+      playBtn.id = 'detailsPlayBtn';
+      playBtn.className = 'btn primary hero-cta';
+      playBtn.tabIndex = 0;
+      if (d.episodes && d.episodes.length >= 1) {
+        var ep0 = d.episodes[0];
+        playBtn.textContent = d.episodes.length === 1 ? 'Watch Movie' : 'Watch Episode 1';
+        playBtn.onclick = function() {
+          var t = d.episodes.length === 1 ? (d.title || 'Movie') : ((d.title || '') + ' - ' + (ep0.name || 'Episode 1'));
+          loadAndPlay(d.apiName, ep0.data, d.url, t);
+        };
+      } else {
+        playBtn.textContent = 'Watch Now';
+        playBtn.onclick = function() { loadAndPlay(d.apiName, d.url, d.url, d.title || 'Watch'); };
+      }
+      meta.appendChild(playBtn);
+      setTimeout(function() { try { playBtn.focus(); } catch (e) {} }, 60);
+
+      inner.appendChild(img);
+      inner.appendChild(meta);
+      hero.appendChild(inner);
+      detailsView.appendChild(hero);
+
+      if (d.episodes && d.episodes.length > 1) {
+        var epTitle = document.createElement('div');
+        epTitle.className = 'section-title';
+        epTitle.textContent = 'Episodes (' + d.episodes.length + ')';
+        detailsView.appendChild(epTitle);
+
+        var grid = document.createElement('div');
+        grid.className = 'ep-grid';
+        for (var i = 0; i < d.episodes.length; i++) {
+          (function(ep, idx) {
+            var btn = document.createElement('button');
+            btn.className = 'ep-btn';
+            btn.tabIndex = 0;
+            btn.textContent = ep.name || ('Episode ' + (ep.episode || (idx + 1)));
+            btn.onclick = function() { loadAndPlay(d.apiName, ep.data, d.url, (d.title || '') + ' - ' + btn.textContent); };
+            grid.appendChild(btn);
+          })(d.episodes[i], i);
+        }
+        detailsView.appendChild(grid);
+      }
+    }, function(errMsg) {
+      setStatus('Failed to load details: ' + errMsg, true);
+    }, function() {
+      if (myToken === navToken) openDetails(apiName, url, false);
+    });
+  }
+
+  function loadAndPlay(apiName, epData, fallbackUrl, title) {
+    hideCfModal();
+    var myToken = ++navToken;
+    savedDetailsScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    setStatus('Resolving watch links...');
+
+    var q = '/api/links?api=' + encodeURIComponent(apiName) +
+      '&url=' + encodeURIComponent(epData) +
+      '&fallback=' + encodeURIComponent(fallbackUrl || '');
+
+    apiRequest(q, myToken, function(res) {
+      if (res.youtubeEmbed) {
+        setStatus('');
+        openYouTubePlayer(title, res.youtubeEmbed);
+        return;
+      }
+      currentLinks = res.links || [];
+      currentSubs = res.subtitles || [];
+      if (!currentLinks.length) {
+        setStatus('No playable watch links found for this item.', true);
+        return;
+      }
+      setStatus('');
+      openPlayer(title, 0);
+    }, function(errMsg) {
+      setStatus('Failed to resolve links: ' + errMsg, true);
+    }, function(result) {
+      if (myToken !== navToken) return;
+      if (result && result.youtubeEmbed) {
+        setStatus('');
+        openYouTubePlayer(title, result.youtubeEmbed);
+      } else if (result && result.links && result.links.length) {
+        currentLinks = result.links;
+        currentSubs = result.subtitles || [];
+        setStatus('');
+        openPlayer(title, 0);
+      } else if (result) {
+        setStatus(result.error || 'No playable watch links found for this item.', true);
+      } else {
+        loadAndPlay(apiName, epData, fallbackUrl, title);
+      }
+    });
+  }
+
+  function scrollToPlayer() {
+    try { document.documentElement.scrollTop = 0; } catch (e) {}
+    try { document.body.scrollTop = 0; } catch (e) {}
+    try { window.scrollTo(0, 0); } catch (e) {}
+    try { playerOverlay.scrollTop = 0; } catch (e) {}
+    var target = video.style.display !== 'none' ? video : ytFrame;
+    if (target) { try { target.scrollIntoView(true); } catch (e) {} }
+  }
+
+  function destroyHls() {
+    if (hlsInstance) {
+      try { hlsInstance.destroy(); } catch (e) {}
+      hlsInstance = null;
+    }
+  }
+
+  function openYouTubePlayer(title, embedUrl) {
+    currentMode = 'player';
+    pushRoute({ mode: 'player' }, 'player');
+    destroyHls();
+    video.pause();
+    video.style.display = 'none';
+    addClass(playerHud, 'hidden');
+    addClass(playerHudTop, 'hidden');
+    addClass(ytBar, 'show');
+    document.getElementById('ytTitle').textContent = title;
+    ytFrame.onload = function() { scrollToPlayer(); };
+    ytFrame.src = embedUrl;
+    ytFrame.style.display = 'block';
+    document.body.style.overflow = 'hidden';
+    addClass(playerOverlay, 'show');
+    scrollToPlayer();
+    try { document.getElementById('ytBack').focus(); } catch (e) {}
+  }
+
+  function openPlayer(title, linkIdx) {
+    currentMode = 'player';
+    pushRoute({ mode: 'player' }, 'player');
+    ytFrame.src = 'about:blank';
+    ytFrame.style.display = 'none';
+    removeClass(ytBar, 'show');
+    video.style.display = 'block';
+    currentLinkIdx = linkIdx;
+    document.getElementById('playerTitle').textContent = title;
+    document.body.style.overflow = 'hidden';
+    addClass(playerOverlay, 'show');
+    renderPlayerMenus(title);
+    playLinkIndex(linkIdx);
+    showHud();
+    scrollToPlayer();
+    try { document.getElementById('pPlayPause').focus(); } catch (e) {}
+  }
+
+  function closePlayer(fromPopState) {
+    destroyHls();
+    ytFrame.src = 'about:blank';
+    ytFrame.style.display = 'none';
+    removeClass(ytBar, 'show');
+    video.style.display = 'block';
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    removeClass(playerOverlay, 'show');
+    document.body.style.overflow = '';
+    clearTimeout(hudTimer);
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+    }
+    currentMode = detailsView.children.length > 0 ? 'details' : lastBrowseMode;
+    if (!fromPopState && location.hash === '#player' && history.length > 1) {
+      history.back();
+    } else if (detailsView.children.length > 0) {
+      browseView.style.display = 'none';
+      detailsView.style.display = 'block';
+      window.scrollTo(0, savedDetailsScrollY);
+    }
+  }
+
+  function renderPlayerMenus(title) {
+    var sWrap = document.getElementById('serverBtns');
+    sWrap.innerHTML = '';
+    for (var i = 0; i < currentLinks.length; i++) {
+      (function(l, idx) {
+        var b = document.createElement('button');
+        b.className = 'srv-btn' + (idx === currentLinkIdx ? ' active' : '');
+        b.tabIndex = 0;
+        b.textContent = l.name || ('Server ' + (idx + 1));
+        b.onclick = function() {
+          currentLinkIdx = idx;
+          renderPlayerMenus(title);
+          playLinkIndex(idx);
+          showHud();
+        };
+        sWrap.appendChild(b);
+      })(currentLinks[i], i);
+    }
+
+    var subWrap = document.getElementById('subBtns');
+    subWrap.innerHTML = '';
+    if (currentSubs.length) {
+      var offBtn = document.createElement('button');
+      offBtn.className = 'srv-btn';
+      offBtn.tabIndex = 0;
+      offBtn.textContent = 'CC Off';
+      offBtn.onclick = function() { selectSubtitle(-1); showHud(); };
+      subWrap.appendChild(offBtn);
+      for (var j = 0; j < currentSubs.length; j++) {
+        (function(s, idx) {
+          var b = document.createElement('button');
+          b.className = 'srv-btn';
+          b.tabIndex = 0;
+          b.textContent = 'CC: ' + (s.lang || ('Sub ' + (idx + 1)));
+          b.onclick = function() { selectSubtitle(idx); showHud(); };
+          subWrap.appendChild(b);
+        })(currentSubs[j], j);
+      }
+    }
+  }
+
+  function selectSubtitle(idx) {
+    var oldTracks = video.querySelectorAll('track');
+    for (var i = 0; i < oldTracks.length; i++) {
+      if (oldTracks[i].parentNode) oldTracks[i].parentNode.removeChild(oldTracks[i]);
+    }
+    if (idx < 0 || idx >= currentSubs.length) { showToast('Subtitles Off'); return; }
+    var s = currentSubs[idx];
+    var track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = s.lang || 'Sub';
+    track.src = s.url;
+    track.default = true;
+    video.appendChild(track);
+    setTimeout(function() {
+      if (video.textTracks && video.textTracks.length) {
+        video.textTracks[video.textTracks.length - 1].mode = 'showing';
+      }
+    }, 120);
+    showToast('Subtitle: ' + (s.lang || 'On'));
+  }
+
+  function safePlayVideo() {
+    try {
+      var p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(function() {});
+    } catch (e) {}
+  }
+
+  function playLinkIndex(idx) {
+    var link = currentLinks[idx];
+    if (!link) return;
+    destroyHls();
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    showToast('Loading: ' + (link.name || ('Server ' + (idx + 1))));
+
+    var isHls = link.isHls || (link.url && link.url.indexOf('.m3u8') !== -1);
+    if (isHls && window.Hls && Hls.isSupported()) {
+      hlsInstance = new Hls({ maxBufferLength: 30, enableWorker: true });
+      hlsInstance.loadSource(link.url);
+      hlsInstance.attachMedia(video);
+      hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
+        scrollToPlayer();
+        safePlayVideo();
+      });
+      hlsInstance.on(Hls.Events.ERROR, function(ev, data) {
+        if (data && data.fatal) {
+          showToast('Server failed - try next server');
+          showHud();
+        }
+      });
+    } else {
+      video.src = link.url;
+      safePlayVideo();
+    }
+
+    var arIdx = -1;
+    for (var i = 0; i < currentSubs.length; i++) {
+      if (/arab|ar\b/i.test(currentSubs[i].lang || '')) { arIdx = i; break; }
+    }
+    if (arIdx >= 0) selectSubtitle(arIdx);
+  }
+
+  function seekBy(deltaSec) {
+    if (!isFinite(video.duration)) return;
+    var next = Math.max(0, Math.min(video.duration, video.currentTime + deltaSec));
+    video.currentTime = next;
+    showToast((deltaSec > 0 ? '+' : '') + deltaSec + 's -> ' + fmtTime(next));
+    showHud();
+  }
+
+  function togglePlayPause() {
+    if (video.paused) {
+      safePlayVideo();
+      showToast('Playing');
+    } else {
+      video.pause();
+      showToast('Paused');
+    }
+    showHud();
+  }
+
+  var lastMoveWake = 0;
+  function wakeHudThrottled() {
+    if (currentMode !== 'player') return;
+    var now = new Date().getTime();
+    if (now - lastMoveWake > 250 || isHudHidden()) {
+      lastMoveWake = now;
+      showHud();
+    }
+  }
+  playerOverlay.addEventListener('mousemove', wakeHudThrottled);
+  playerOverlay.addEventListener('touchstart', wakeHudThrottled);
+  video.addEventListener('click', function() {
+    if (isHudHidden()) showHud();
+    else togglePlayPause();
+  });
+
+  video.addEventListener('timeupdate', function() {
+    document.getElementById('timeCur').textContent = fmtTime(video.currentTime);
+    document.getElementById('timeDur').textContent = fmtTime(video.duration);
+    if (isFinite(video.duration) && video.duration > 0) {
+      document.getElementById('seekFill').style.width = ((video.currentTime / video.duration) * 100) + '%';
+    }
+  });
+  video.addEventListener('loadedmetadata', function() { if (currentMode === 'player') scrollToPlayer(); });
+  video.addEventListener('canplay', function() { if (currentMode === 'player') scrollToPlayer(); });
+  video.addEventListener('playing', function() { if (currentMode === 'player') scrollToPlayer(); });
+  video.addEventListener('pause', function() { if (currentMode === 'player') showHud(); });
+  video.addEventListener('error', function() {
+    showToast('Playback error - switch server below');
+    showHud();
+  });
+
+  document.getElementById('seekBar').onclick = function(e) {
+    if (!isFinite(video.duration)) return;
+    var rect = e.currentTarget.getBoundingClientRect();
+    var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    video.currentTime = ratio * video.duration;
+    showHud();
+  };
+  document.getElementById('pBack').onclick = function() { closePlayer(false); };
+  document.getElementById('pBackTop').onclick = function() { closePlayer(false); };
+  document.getElementById('ytBack').onclick = function() { closePlayer(false); };
+  document.getElementById('pRw').onclick = function() { seekBy(-15); };
+  document.getElementById('pFf').onclick = function() { seekBy(30); };
+  document.getElementById('pPlayPause').onclick = togglePlayPause;
+  document.getElementById('pMute').onclick = function() {
+    video.muted = !video.muted;
+    document.getElementById('pMute').textContent = video.muted ? 'Muted' : 'Sound';
+    showToast(video.muted ? 'Muted' : 'Sound On');
+    showHud();
+  };
+  document.getElementById('pFs').onclick = function() {
+    var el = playerOverlay;
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+    } else if (el.requestFullscreen) {
+      try { el.requestFullscreen(); } catch (e) {}
+    } else if (el.webkitRequestFullscreen) {
+      try { el.webkitRequestFullscreen(); } catch (e) {}
+    } else if (video.webkitEnterFullscreen) {
+      try { video.webkitEnterFullscreen(); } catch (e) {}
+    }
+    showHud();
+  };
+
+  document.getElementById('btnBack').onclick = function() {
+    if (currentMode === 'player') closePlayer(false);
+    else if (currentMode === 'details') goBackFromDetails();
+    else history.back();
+  };
+  document.getElementById('btnHome').onclick = function() { loadHome(currentProvider || (providers[0] && providers[0].name), true); };
+  document.getElementById('btnSearch').onclick = function() { runSearch(searchInput.value, true); };
+  searchInput.addEventListener('keydown', function(e) {
+    if ((e.keyCode || e.which) === 13) runSearch(searchInput.value, true);
+  });
+  document.getElementById('btnRtl').onclick = function() {
+    var html = document.documentElement;
+    html.dir = html.dir === 'rtl' ? 'ltr' : 'rtl';
+    try { localStorage.setItem('cs_tv_dir', html.dir); } catch (e) {}
+  };
+
+  function pageScroll(dir) {
+    var step = Math.max(340, Math.round(window.innerHeight * 0.72));
+    window.scrollBy(0, dir * step);
+  }
+  document.getElementById('btnPageUp').onclick = function() { pageScroll(-1); };
+  document.getElementById('btnPageDown').onclick = function() { pageScroll(1); };
+
+  function focusAndScroll(el) {
+    if (!el) return;
+    try { el.focus(); } catch (e) {}
+    try { el.scrollIntoView(false); } catch (e) {}
+  }
+
+  function getVisibleFocusables() {
+    var scope = hasClass(providerModal, 'show')
+      ? providerModal
+      : (currentMode === 'player' ? playerOverlay : document.body);
+    var raw = scope.querySelectorAll('button, input, .card, .ep-btn, .srv-btn, .prov-tile');
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var el = raw[i];
+      if (el.disabled || el.offsetParent === null) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push(el);
+    }
+    return out;
+  }
+
+  function moveFocusSpatial(direction) {
+    var active = document.activeElement;
+    var all = getVisibleFocusables();
+    if (!all.length) return;
+    if (!active || all.indexOf(active) === -1) { focusAndScroll(all[0]); return; }
+    var ar = active.getBoundingClientRect();
+    var acx = ar.left + ar.width / 2;
+    var acy = ar.top + ar.height / 2;
+    var best = null;
+    var bestDist = 9999999;
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el === active) continue;
+      var r = el.getBoundingClientRect();
+      var dx = (r.left + r.width / 2) - acx;
+      var dy = (r.top + r.height / 2) - acy;
+      var p = 0, s = 0;
+      if (direction === 'left') { if (dx >= -6) continue; p = -dx; s = Math.abs(dy); }
+      else if (direction === 'right') { if (dx <= 6) continue; p = dx; s = Math.abs(dy); }
+      else if (direction === 'up') { if (dy >= -6) continue; p = -dy; s = Math.abs(dx); }
+      else if (direction === 'down') { if (dy <= 6) continue; p = dy; s = Math.abs(dx); }
+      var score = p + s * 2.4;
+      if (score < bestDist) { bestDist = score; best = el; }
+    }
+    if (best) focusAndScroll(best);
+  }
+
+  document.addEventListener('keydown', function(e) {
+    var code = e.keyCode || e.which;
+    var inTextInput = document.activeElement === searchInput;
+
+    if (currentMode === 'player') showHud();
+
+    if (currentMode !== 'player' && (code === 427 || code === 33)) { e.preventDefault(); pageScroll(-1); return; }
+    if (currentMode !== 'player' && (code === 428 || code === 34)) { e.preventDefault(); pageScroll(1); return; }
+
+    if (!inTextInput) {
+      if (code === 50) { e.preventDefault(); moveFocusSpatial('up'); return; }
+      if (code === 56) { e.preventDefault(); moveFocusSpatial('down'); return; }
+      if (code === 52) { e.preventDefault(); moveFocusSpatial('left'); return; }
+      if (code === 54) { e.preventDefault(); moveFocusSpatial('right'); return; }
+      if (code === 53 && document.activeElement) { e.preventDefault(); document.activeElement.click(); return; }
+    }
+
+    if (code === 37 || code === 38 || code === 39 || code === 40) {
+      if (!(inTextInput && (code === 37 || code === 39))) {
+        if (currentMode === 'player' && isHudHidden()) {
+          if (code === 37) { e.preventDefault(); seekBy(-10); return; }
+          if (code === 39) { e.preventDefault(); seekBy(10); return; }
+          e.preventDefault(); showHud(); focusAndScroll(document.getElementById('pPlayPause')); return;
+        }
+        var dirMap = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
+        e.preventDefault();
+        moveFocusSpatial(dirMap[code]);
+        return;
+      }
+    }
+
+    if (code === 13 && document.activeElement && hasClass(document.activeElement, 'card')) {
+      e.preventDefault();
+      document.activeElement.click();
+      return;
+    }
+
+    if (code === 27 || code === 10009 || (code === 8 && !inTextInput)) {
+      if (hasClass(providerModal, 'show')) { e.preventDefault(); closeProviderModal(); return; }
+      if (currentMode === 'player') { e.preventDefault(); closePlayer(false); return; }
+      if (currentMode === 'details') { e.preventDefault(); goBackFromDetails(); return; }
+    }
+
+    if (currentMode === 'details' && (code === 415 || code === 10252)) {
+      var act = document.activeElement;
+      if (act && hasClass(act, 'ep-btn')) { e.preventDefault(); act.click(); return; }
+      var pBtn = document.getElementById('detailsPlayBtn');
+      if (pBtn) { e.preventDefault(); pBtn.click(); return; }
+    }
+
+    if (currentMode === 'player') {
+      if (code === 415) { e.preventDefault(); safePlayVideo(); showToast('Playing'); return; }
+      if (code === 19) { e.preventDefault(); video.pause(); showToast('Paused'); return; }
+      if (code === 10252 || (code === 32 && document.activeElement === video)) { e.preventDefault(); togglePlayPause(); return; }
+      if (code === 412) { e.preventDefault(); seekBy(-15); return; }
+      if (code === 417) { e.preventDefault(); seekBy(30); return; }
+      if (code === 413) { e.preventDefault(); closePlayer(false); return; }
+    }
+  });
+
+  function executeRemoteCommand(cmd, text) {
+    if (cmd === 'search') {
+      var q = (text || '').replace(/^\s+|\s+$/g, '');
+      if (q) {
+        if (currentMode === 'player') closePlayer(false);
+        searchInput.value = q;
+        runSearch(q, true);
+      }
+      return;
+    }
+    if (cmd === 'up' || cmd === 'down' || cmd === 'left' || cmd === 'right') {
+      if (currentMode === 'player') {
+        if (isHudHidden()) {
+          if (cmd === 'left') { seekBy(-10); return; }
+          if (cmd === 'right') { seekBy(10); return; }
+          showHud();
+          focusAndScroll(document.getElementById('pPlayPause'));
+          return;
+        }
+        showHud();
+      }
+      moveFocusSpatial(cmd);
+      return;
+    }
+    if (cmd === 'ok') {
+      if (currentMode === 'player') {
+        if (isHudHidden()) { showHud(); focusAndScroll(document.getElementById('pPlayPause')); return; }
+        showHud();
+      }
+      var active = document.activeElement;
+      if (active && active !== document.body && typeof active.click === 'function') {
+        active.click();
+      } else {
+        var all = getVisibleFocusables();
+        if (all.length) focusAndScroll(all[0]);
+      }
+      return;
+    }
+    if (cmd === 'back') {
+      if (hasClass(providerModal, 'show')) { closeProviderModal(); return; }
+      if (hasClass(cfModal, 'show')) { hideCfModal(); setStatus('', false); return; }
+      if (currentMode === 'player') { closePlayer(false); return; }
+      if (currentMode === 'details') { goBackFromDetails(); return; }
+      history.back();
+      return;
+    }
+    if (cmd === 'home') {
+      closeProviderModal();
+      if (currentMode === 'player') closePlayer(false);
+      loadHome(currentProvider || (providers[0] && providers[0].name), true);
+      return;
+    }
+    if (cmd === 'page_up') {
+      if (hasClass(providerModal, 'show')) { document.getElementById('provUp').click(); return; }
+      pageScroll(-1); return;
+    }
+    if (cmd === 'page_down') {
+      if (hasClass(providerModal, 'show')) { document.getElementById('provDown').click(); return; }
+      pageScroll(1); return;
+    }
+    if (cmd === 'play_pause') {
+      if (currentMode === 'player') { togglePlayPause(); return; }
+      if (currentMode === 'details') {
+        var act = document.activeElement;
+        if (act && hasClass(act, 'ep-btn')) { act.click(); return; }
+        var pBtn = document.getElementById('detailsPlayBtn');
+        if (pBtn) pBtn.click();
+        return;
+      }
+      var act2 = document.activeElement;
+      if (act2 && hasClass(act2, 'card')) { act2.click(); return; }
+      var heroCta = browseView.querySelector('.hero-cta');
+      if (heroCta) heroCta.click();
+      return;
+    }
+    if (cmd === 'rw' && currentMode === 'player') { seekBy(-15); return; }
+    if (cmd === 'ff' && currentMode === 'player') { seekBy(30); return; }
+    if (cmd === 'mute' && currentMode === 'player') { document.getElementById('pMute').click(); return; }
+    if (cmd === 'fullscreen' && currentMode === 'player') { document.getElementById('pFs').click(); return; }
+  }
+
+  function startRemotePollLoop() {
+    var seq = null;
+    function pollNext() {
+      var url = seq === null ? '/api/remote-poll' : ('/api/remote-poll?since=' + seq);
+      xhrJson(url, function(data) {
+        if (data && typeof data.seq === 'number') seq = data.seq;
+        if (data && data.events && data.events.length) {
+          for (var i = 0; i < data.events.length; i++) {
+            executeRemoteCommand(data.events[i].cmd, data.events[i].text);
+          }
+        }
+        setTimeout(pollNext, 50);
+      }, function() {
+        setTimeout(pollNext, 1800);
+      });
+    }
+    pollNext();
+  }
+
+  loadProviders();
+  startRemotePollLoop();
+})();
+</script>
+</body>
+</html>

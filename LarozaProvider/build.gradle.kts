@@ -1,4 +1,4 @@
-version = 11 // Use the current laroza-tv.bond domain
+version = 12 // Use the current laroza-tv.bond domain
 
 // Include shared source directory
 android {

@@ -674,8 +674,7 @@ class VideoSnifferEngine(
                         val nextBase = baseDomain(nextHost)
                         val targetBase = baseDomain(targetHost)
 
-                        val sameBrand = com.cloudstream.shared.session.SessionProvider.extractBaseDomain(nextHost)
-                            .let { it.isNotEmpty() && it == com.cloudstream.shared.session.SessionProvider.extractBaseDomain(targetHost) }
+                        val sameBrand = com.cloudstream.shared.session.SessionProvider.isSameProviderBrand(nextHost, targetHost)
                         if (nextBase == targetBase || sameBrand) {
                             // Same domain redirect (e.g., www.X.com → X.com) — allow silently
                             ProviderLogger.d(TAG_WEBVIEW, "VideoSnifferEngine.shouldOverrideUrlLoading", "Same-domain redirect (allowed)", "url" to nextUrl.take(80))

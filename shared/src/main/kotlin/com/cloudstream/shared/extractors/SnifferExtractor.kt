@@ -450,8 +450,12 @@ class SnifferExtractor : ExtractorApi() {
             // CookieManager is unavailable in some test/JVM contexts; SessionProvider may still help.
         }
 
-        for ((key, value) in SessionProvider.getCookies()) {
-            merged[key] = value
+        // Only attach host-scoped session cookies for this exact URL's registrable domain,
+        // never overwriting fresher WebView CookieManager entries or leaking cf_clearance to CDNs.
+        for ((key, value) in SessionProvider.getCookiesForUrl(url)) {
+            if (!merged.containsKey(key)) {
+                merged[key] = value
+            }
         }
 
         return if (merged.isEmpty()) null

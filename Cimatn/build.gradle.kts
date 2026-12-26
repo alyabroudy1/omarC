@@ -1,4 +1,4 @@
-version = 3 // Current Blogger card selectors and search pagination
+version = 4 // Current Blogger card selectors and search pagination
 
 plugins {
     id("com.android.library")
