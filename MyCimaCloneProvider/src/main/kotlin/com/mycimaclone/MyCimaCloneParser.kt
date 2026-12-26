@@ -43,7 +43,7 @@ class MyCimaCloneParser : NewBaseParser() {
     )
 
     override fun getSearchUrl(domain: String, query: String): String {
-        return "$domain/search"
+        return "$domain/filtering/?keywords=$query"
     }
 
     override fun isSeries(title: String, url: String, element: org.jsoup.nodes.Element?): Boolean {

@@ -13,12 +13,10 @@ class MyCimaParser : NewBaseParser() {
         return "$domain/filtering/?keywords=$query"
     }
 
-    override fun getSearchUrl(domain: String, query: String, page: Int): String {
-        if (page <= 1) return getSearchUrl(domain, query)
-        return "$domain/filtering/?keywords=$query&page=$page"
-    }
+    // Search is served by a single POST /filtering/ response with no pagination.
+    override val supportsSearchPagination: Boolean get() = false
 
-    override val supportsSearchPagination: Boolean get() = true
+    override fun hasNextSearchPage(document: org.jsoup.nodes.Document?): Boolean = false
 
     override val mainPageConfig = MainPageConfig(
         container = "div.GridItem",

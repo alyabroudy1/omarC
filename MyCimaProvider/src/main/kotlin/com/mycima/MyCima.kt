@@ -2,6 +2,8 @@ package com.mycima
 
 import com.cloudstream.shared.parsing.NewBaseParser
 import com.cloudstream.shared.provider.BaseProvider
+import com.cloudstream.shared.service.CloudflareBlockedSearchException
+import com.lagradost.api.Log
 import com.lagradost.cloudstream3.*
 import com.cloudstream.shared.parsing.ParserInterface
 import com.lagradost.cloudstream3.utils.*
@@ -23,6 +25,77 @@ class MyCima : BaseProvider() {
     )
 
     override fun getParser(): NewBaseParser = MyCimaParser()
+
+    /**
+     * MyCima's search is a POST form to /filtering/ (field "keywords"). The GET
+     * /filtering/?keywords=... endpoint is blocked by Cloudflare, while the POST
+     * returns the full result list (no pagination). If the first POST hits a CF
+     * challenge, prime the session through getDocument() and retry once.
+     */
+    private suspend fun searchPost(query: String, page: Int, throwOnBlocked: Boolean, allowWebView: Boolean): List<SearchResponse> {
+        if (page > 1) return emptyList()
+
+        val searchUrl = "$mainUrl/filtering/"
+        val form = mapOf("keywords" to query)
+        var result = httpService.postDebug(searchUrl, form, referer = "$mainUrl/", rewriteDomain = true)
+        if (result.isCloudflareBlocked || !result.success) {
+            Log.d("MyCima", "Search POST blocked/failed (cf=${result.isCloudflareBlocked}, code=${result.responseCode}), priming session")
+            if (allowWebView) {
+                httpService.getDocument(mainUrl, rewriteDomain = true)
+            } else {
+                httpService.getDocumentNoFallback(mainUrl, rewriteDomain = true)
+            }
+            result = httpService.postDebug(searchUrl, form, referer = "$mainUrl/", rewriteDomain = true)
+        }
+
+        val blocked = result.isCloudflareBlocked ||
+            result.responseCode == 403 || result.responseCode == 429 || result.responseCode == 503
+        if (blocked) {
+            if (throwOnBlocked) throw CloudflareBlockedSearchException(providerName, mainUrl)
+            return emptyList()
+        }
+
+        val html = result.html
+        if (!result.success || html.isNullOrBlank()) return emptyList()
+
+        val doc = Jsoup.parse(html, result.finalUrl ?: mainUrl)
+        val parser = getParser()
+        val items = parser.parseSearch(doc)
+        Log.d("MyCima", "Search POST parsed ${items.size} items for '$query'")
+
+        return items.map { item ->
+            newMovieSearchResponse(item.title, item.url, if (item.isMovie) TvType.Movie else TvType.TvSeries) {
+                this.posterUrl = item.posterUrl
+                this.posterHeaders = httpService.getImageHeadersForUrl(item.posterUrl)
+            }
+        }
+    }
+
+    override suspend fun searchNormal(query: String): List<SearchResponse> = searchNormal(query, 1).items
+
+    override suspend fun searchNormal(query: String, page: Int): SearchResponseList {
+        return try {
+            httpService.ensureInitialized()
+            newSearchResponseList(searchPost(query, page, throwOnBlocked = false, allowWebView = true), false)
+        } catch (e: Exception) {
+            Log.e("MyCima", "searchNormal error: ${e.message}")
+            newSearchResponseList(emptyList(), false)
+        }
+    }
+
+    override suspend fun searchLazy(query: String): List<SearchResponse> = searchLazy(query, 1).items
+
+    override suspend fun searchLazy(query: String, page: Int): SearchResponseList {
+        httpService.ensureInitialized()
+        return try {
+            newSearchResponseList(searchPost(query, page, throwOnBlocked = true, allowWebView = false), false)
+        } catch (e: CloudflareBlockedSearchException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("MyCima", "searchLazy error: ${e.message}")
+            newSearchResponseList(emptyList(), false)
+        }
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
         val response = super.getMainPage(page, request) ?: return null
