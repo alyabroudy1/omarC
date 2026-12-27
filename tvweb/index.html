@@ -1,4 +1,5 @@
 ﻿<!-- tvweb-version: 1.0.0 -->
+<!-- tvweb-version: 2.1 -->
 <!DOCTYPE html>
 <html lang="{{LANG}}" dir="{{DIR}}">
 <head>
@@ -1772,6 +1773,17 @@
   });
 
   function executeRemoteCommand(cmd, text) {
+    if (cmd === 'provider') {
+      var pname = (text || '').replace(/^\s+|\s+$/g, '');
+      if (pname) {
+        if (hasClass(providerModal, 'show')) closeProviderModal();
+        if (hasClass(cfModal, 'show')) hideCfModal();
+        if (currentMode === 'player') closePlayer(false);
+        if (currentMode === 'details') goBackFromDetails();
+        loadHome(pname, true);
+      }
+      return;
+    }
     if (cmd === 'search') {
       var q = (text || '').replace(/^\s+|\s+$/g, '');
       if (q) {
