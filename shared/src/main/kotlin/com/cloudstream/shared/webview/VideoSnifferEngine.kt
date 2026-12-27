@@ -270,6 +270,7 @@ class VideoSnifferEngine(
         val sessionHost = try { android.net.Uri.parse(url).host } catch (_: Exception) { null }
         val ipv4Client: okhttp3.OkHttpClient by lazy {
             com.lagradost.cloudstream3.app.baseClient.newBuilder()
+                .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .pinToIpv4()
@@ -553,16 +554,45 @@ class VideoSnifferEngine(
                             try {
                                 val rb = okhttp3.Request.Builder().url(requestUrl)
                                 request.requestHeaders?.forEach { (k, v) ->
-                                    // Host is computed by OkHttp; Accept-Encoding must stay
-                                    // unset so it can transparently handle gzip for us.
-                                    if (!k.equals("Host", true) && !k.equals("Accept-Encoding", true)) {
+                                    // Strip transport headers & WebView-leaking headers so OkHttp
+                                    // matches ProviderHttpService's clean Chrome identity.
+                                    if (!k.equals("Host", true) &&
+                                        !k.equals("Accept-Encoding", true) &&
+                                        !k.equals("Cookie", true) &&
+                                        !k.equals("X-Requested-With", true) &&
+                                        !k.equals("Sec-Ch-Ua", true) &&
+                                        !k.equals("User-Agent", true)
+                                    ) {
                                         try { rb.header(k, v) } catch (_: Exception) {}
                                     }
                                 }
+                                // Match the exact Chrome UA & Sec-Ch-Ua used when cf_clearance was solved
+                                rb.header("User-Agent", userAgent)
+                                rb.header("Sec-Ch-Ua", com.cloudstream.shared.util.WebConfig.buildSecChUa(userAgent))
+                                rb.header("Sec-Ch-Ua-Mobile", "?1")
+                                rb.header("Sec-Ch-Ua-Platform", "\"Android\"")
+
+                                // Merge CookieManager + ZoneCookieJar (deduplicated by name so
+                                // cf_clearance is always present for www.<domain> and never duplicated).
+                                val mergedCookies = linkedMapOf<String, String>()
+                                com.cloudstream.shared.session.SessionProvider.getCookiesForUrl(requestUrl)
+                                    .forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) mergedCookies[k] = v }
                                 try {
                                     CookieManager.getInstance().getCookie(requestUrl)
-                                        ?.let { rb.header("Cookie", it) }
+                                        ?.split(";")
+                                        ?.forEach { part ->
+                                            val kv = part.trim().split("=", limit = 2)
+                                            if (kv.size == 2 && kv[0].isNotBlank() && kv[1].isNotBlank()) {
+                                                mergedCookies[kv[0].trim()] = kv[1].trim()
+                                            }
+                                        }
                                 } catch (_: Exception) {}
+                                if (mergedCookies.isNotEmpty()) {
+                                    rb.header(
+                                        "Cookie",
+                                        mergedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                                    )
+                                }
 
                                 val resp = ipv4Client.newCall(rb.build()).execute()
                                 resp.headers("Set-Cookie").forEach {

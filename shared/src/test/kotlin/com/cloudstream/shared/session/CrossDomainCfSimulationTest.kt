@@ -212,12 +212,15 @@ class CrossDomainCfSimulationTest {
     }
 
     @Test
-    fun `case 2 - brand trust allows legitimate FaselHD and migrated redirects while blocking ad and CDN domains`() {
+    fun `case 2 - provenance-based brand trust allows catalog-linked mirrors while blocking embeds and ads`() {
         SessionProvider.initialize(SessionState.initial("faslhds.cam", "TestUA/1.0"))
 
-        // Automatic fuzzy brand match for FaselHD domain variants (hyphen + dropped vowel)
+        // Before provenance is registered, unrelated hosts are NOT trusted by string guessing
+        assertFalse(SessionProvider.isSameProviderBrand("faslhds.cam", "fasel-hds.care"))
+
+        // Once the provider's own catalog HTML links an old-domain episode URL, provenance authorizes it!
+        SessionProvider.registerCatalogLinkedUrl("https://fasel-hds.care/episodes/ep1")
         assertTrue(SessionProvider.isSameProviderBrand("faslhds.cam", "fasel-hds.care"))
-        assertTrue(SessionProvider.isSameProviderBrand("www.faslhds.cam", "web2.fasel-hd.cam"))
         assertTrue(SessionProvider.isSameProviderBrand("web312x.faselhdx.xyz", "web318x.faselhdx.xyz"))
 
         // Explicit brand registration across completely different names (e.g. arabseed.show -> asd.pics)
@@ -227,7 +230,14 @@ class CrossDomainCfSimulationTest {
         // Adding cross-zone alias must NOT add it to same-zone cookie-mirroring aliases
         assertFalse("arabseed.show" in SessionProvider.getDomainAliases())
 
-        // Unrelated ad/CDN domains are never trusted as same brand
+        // Third-party embed hosts (vidspeeds.org, uqload, scdns.io) and /embed- paths are NEVER
+        // accepted as provider mirrors or primary domain promotions!
+        SessionProvider.registerCatalogLinkedUrl("https://vidspeeds.org/embed-abc123.html")
+        assertFalse(SessionProvider.isSameProviderBrand("faslhds.cam", "vidspeeds.org"))
+        assertFalse(com.cloudstream.shared.domain.DomainAuthority.canPromoteToPrimaryDomain("https://vidspeeds.org/"))
+        assertFalse(com.cloudstream.shared.domain.DomainAuthority.canPromoteToPrimaryDomain("https://challenges.cloudflare.com/"))
+        assertFalse(com.cloudstream.shared.domain.DomainAuthority.canPromoteToPrimaryDomain("https://faslhds.cam/embed-xyz.html"))
+        assertTrue(com.cloudstream.shared.domain.DomainAuthority.canPromoteToPrimaryDomain("https://faslhds.cam/all-movies"))
         assertFalse(SessionProvider.isSameProviderBrand("faslhds.cam", "doubleclick.net"))
         assertFalse(SessionProvider.isSameProviderBrand("faslhds.cam", "popads.net"))
         assertFalse(SessionProvider.isSameProviderBrand("faslhds.cam", "c.scdns.io"))

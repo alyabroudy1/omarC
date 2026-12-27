@@ -51,7 +51,7 @@ class eishk : BaseProvider() {
         httpService.ensureInitialized()
         Log.w("EshkLinks", "loadLinks called | data=$data")
 
-        val r0 = httpService.getDocument(data, checkDomainChange = true, rewriteDomain = true)
+        val r0 = httpService.getDocument(data, checkDomainChange = false, rewriteDomain = true)
         if (r0 == null) {
             Log.w("EshkLinks", "getDocument returned null for data=$data")
             return false

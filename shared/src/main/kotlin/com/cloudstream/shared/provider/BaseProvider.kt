@@ -143,6 +143,7 @@ abstract class BaseProvider : MainAPI() {
                 Log.d(methodTag, "Parsed ${parsedItems.size} items for '$sectionName'")
                 
                 if (parsedItems.isNotEmpty()) {
+                    httpService.authorizeCatalogUrls(parsedItems.map { it.url })
                      val searchResponses = parsedItems.map { item ->
                         val type = if (item.isMovie) TvType.Movie else TvType.TvSeries
                         newMovieSearchResponse(item.title, item.url, type) {
@@ -461,6 +462,13 @@ abstract class BaseProvider : MainAPI() {
             val allEpisodes = fetchExtraEpisodes(actualDoc, actualUrl, data)
                 .distinctBy { "${it.season}:${it.episode}" }
                 .sortedWith(compareBy({ it.season }, { it.episode }))
+            httpService.authorizeCatalogUrls(
+                buildList {
+                    add(data.url)
+                    data.watchUrl?.let { add(it) }
+                    allEpisodes.forEach { add(it.url) }
+                }
+            )
             
             // Ultimate Fallback: If it's a series but we have 0 episodes, treat as a Movie to show the Play button
             val finalType = if (data.type == TvType.TvSeries && allEpisodes.isEmpty()) {

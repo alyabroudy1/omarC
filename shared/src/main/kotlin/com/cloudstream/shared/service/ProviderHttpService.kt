@@ -4,6 +4,7 @@ import android.content.Context
 import com.cloudstream.shared.parsing.ParserInterface
 import com.cloudstream.shared.cloudflare.CfBlockType
 import com.cloudstream.shared.cloudflare.CloudflareDetector
+import com.cloudstream.shared.domain.DomainAuthority
 import com.cloudstream.shared.domain.DomainManager
 import com.cloudstream.shared.cookie.CookieLifecycleManager
 import com.cloudstream.shared.logging.ProviderLogger
@@ -11,6 +12,7 @@ import com.cloudstream.shared.logging.ProviderLogger.TAG_PROVIDER_HTTP
 import com.cloudstream.shared.provider.UNIFIED_USER_AGENT
 import com.cloudstream.shared.network.ChromiumFetcher
 import com.cloudstream.shared.network.MediaUrlValidator
+import com.cloudstream.shared.network.PerHopHttpInterceptor
 import com.cloudstream.shared.network.ValidatedSource
 import com.cloudstream.shared.network.VideoSourceCandidate
 import com.cloudstream.shared.provider.ProviderConfig
@@ -207,6 +209,11 @@ class ProviderHttpService private constructor(
     fun mergeSessionCookies(cookies: Map<String, String>) {
         if (cookies.isEmpty()) return
         updateCookies(cookies, fromWebView = false)
+    }
+
+    /** Register catalog-linked content URLs parsed from an authenticated provider document. */
+    fun authorizeCatalogUrls(urls: Collection<String>) {
+        urls.forEach { SessionProvider.registerCatalogLinkedUrl(it) }
     }
 
     /**
@@ -748,7 +755,7 @@ class ProviderHttpService private constructor(
         
         // Check for meta-refresh domain redirect (e.g., LaRoza returns 200 + meta-refresh)
         if (doc != null && result.success) {
-            val redirected = handleMetaRefreshRedirect(doc, result.finalUrl ?: url)
+            val redirected = handleMetaRefreshRedirect(doc, result.finalUrl ?: url, allowDomainUpdate = checkDomainChange)
             if (redirected != null) return redirected
         }
         
@@ -854,7 +861,7 @@ class ProviderHttpService private constructor(
         
         // Check for meta-refresh domain redirect (e.g., LaRoza returns 200 + meta-refresh)
         if (doc != null && result.success) {
-            val redirected = handleMetaRefreshRedirect(doc, result.finalUrl ?: url)
+            val redirected = handleMetaRefreshRedirect(doc, result.finalUrl ?: url, allowDomainUpdate = checkDomainChange)
             if (redirected != null) return redirected
         }
         
@@ -923,7 +930,7 @@ class ProviderHttpService private constructor(
         val rawHost = extractDomain(url)
         if (rewriteDomain && rawHost.isNotBlank() && rawHost != sessionState.domain) {
             // URL came from the provider's own HTML (e.g. old-domain episode link fasel-hds.care/episodes/...)
-            SessionProvider.addTrustedBrandDomain(rawHost)
+            SessionProvider.registerCatalogLinkedUrl(url)
         }
         val targetUrl = if (rewriteDomain) rewriteUrlIfNeeded(url) else url
         return try {
@@ -1370,16 +1377,17 @@ class ProviderHttpService private constructor(
     
     private fun checkAndUpdateDomain(requestUrl: String, finalUrl: String?) {
         if (finalUrl == null) return
+        if (!DomainAuthority.canPromoteToPrimaryDomain(finalUrl)) {
+            ProviderLogger.w(TAG_PROVIDER_HTTP, "checkAndUpdateDomain",
+                "Rejected non-promotable redirect target", "finalUrl" to finalUrl.take(100))
+            return
+        }
         val requestHost = extractDomain(requestUrl)
         val finalHost = extractDomain(finalUrl)
-        
-        // Already on this domain — nothing to do
+
         if (finalHost == sessionState.domain) return
-        
+
         if (requestHost != finalHost && finalHost.isNotBlank()) {
-            // Accept any trusted redirect — domains change unpredictably
-            // (e.g. faselhd.biz → faselhdx.xyz, arabseed.show → asd.pics)
-            // OkHttp redirect policy already prevents ad-redirect hijacking
             ProviderLogger.i(TAG_PROVIDER_HTTP, "checkAndUpdateDomain", "Domain redirect detected and updated",
                 "from" to requestHost, "to" to finalHost)
             updateDomain(finalHost)
@@ -1387,30 +1395,36 @@ class ProviderHttpService private constructor(
             domainManager.syncToRemote()
         }
     }
-    
+
     /**
      * Detects meta-refresh redirects (e.g., LaRoza returns HTTP 200 + `<META HTTP-EQUIV="Refresh">`).
-     * If the meta-refresh points to a different domain, updates the domain and follows the redirect.
-     * Returns the new document if a cross-domain meta-refresh was detected, null otherwise.
+     * Only promotes the global primary domain when [allowDomainUpdate] is true AND the target passes
+     * [DomainAuthority.canPromoteToPrimaryDomain] — preventing embed/watch redirects from hijacking `mainUrl`.
      */
-    private suspend fun handleMetaRefreshRedirect(doc: Document, currentUrl: String): Document? {
+    private suspend fun handleMetaRefreshRedirect(
+        doc: Document,
+        currentUrl: String,
+        allowDomainUpdate: Boolean = false,
+    ): Document? {
         val metaRefreshUrl = extractMetaRefreshUrl(doc) ?: return null
-        
+
         val currentHost = extractDomain(currentUrl)
         val refreshHost = extractDomain(metaRefreshUrl)
-        
-        // Only act on cross-domain meta-refresh (same-domain refresh is just a page reload)
+
         if (refreshHost.isBlank() || refreshHost == currentHost) return null
-        
+
         ProviderLogger.i(TAG_PROVIDER_HTTP, "handleMetaRefreshRedirect",
             "Meta-refresh domain redirect detected",
-            "from" to currentHost, "to" to refreshHost, "targetUrl" to metaRefreshUrl.take(100))
-        
-        // Update domain before following the redirect
-        checkAndUpdateDomain(currentUrl, metaRefreshUrl)
-        
-        // Follow the redirect — use requestQueue so leader/follower logic applies
-        val result = requestQueue.enqueue(metaRefreshUrl)
+            "from" to currentHost, "to" to refreshHost,
+            "allowDomainUpdate" to allowDomainUpdate,
+            "targetUrl" to metaRefreshUrl.take(100))
+
+        SessionProvider.registerRedirectTarget(metaRefreshUrl)
+        if (allowDomainUpdate) {
+            checkAndUpdateDomain(currentUrl, metaRefreshUrl)
+        }
+
+        val result = requestQueue.enqueue(metaRefreshUrl, allowDomainUpdate = allowDomainUpdate)
         return if (result.success && result.html != null) {
             Jsoup.parse(result.html, metaRefreshUrl)
         } else {
@@ -1530,37 +1544,14 @@ class ProviderHttpService private constructor(
             callerExplicitCookie: String? = null,
             cookiesForHost: (String) -> Map<String, String>,
         ): okhttp3.OkHttpClient.Builder {
-            val cleanInitial = initialOriginHost?.let { SessionProvider.cleanHost(it) }.orEmpty()
-            return builder.addNetworkInterceptor { hopChain ->
-                val hopReq = hopChain.request()
-                val hopHost = hopReq.url.host
-                val sameZoneAsInitial = cleanInitial.isNotBlank() &&
-                    SessionProvider.areSameRegistrableDomain(hopHost, cleanInitial)
-
-                val cookieHeader = if (sameZoneAsInitial && !callerExplicitCookie.isNullOrBlank()) {
-                    callerExplicitCookie
-                } else {
-                    val map = cookiesForHost(hopHost)
-                    if (map.isNotEmpty()) map.entries.joinToString("; ") { "${it.key}=${it.value}" } else null
-                }
-
-                val rebuilt = hopReq.newBuilder().apply {
-                    removeHeader("Cookie")
-                    if (!cookieHeader.isNullOrBlank()) {
-                        header("Cookie", cookieHeader)
-                    }
-                    if (userAgent.isNotBlank()) {
-                        header("User-Agent", userAgent)
-                    }
-                    if (!sameZoneAsInitial && cleanInitial.isNotBlank()) {
-                        val prevRef = hopReq.header("Referer").orEmpty()
-                        if (prevRef.isNotBlank() && SessionProvider.areSameRegistrableDomain(prevRef, cleanInitial)) {
-                            header("Referer", "https://$hopHost/")
-                        }
-                    }
-                }.build()
-                hopChain.proceed(rebuilt)
-            }
+            return builder.addNetworkInterceptor(
+                PerHopHttpInterceptor(
+                    initialOriginHost = initialOriginHost,
+                    userAgent = userAgent,
+                    callerExplicitCookie = callerExplicitCookie,
+                    cookiesForHost = cookiesForHost,
+                )
+            )
         }
 
         /**

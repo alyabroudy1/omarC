@@ -1,7 +1,7 @@
 package com.cloudstream.shared.queue
 
 import com.cloudstream.shared.cloudflare.CfBlockType
-import com.cloudstream.shared.domain.DomainManager
+import com.cloudstream.shared.domain.DomainAuthority
 import com.cloudstream.shared.logging.ProviderLogger
 import com.cloudstream.shared.logging.ProviderLogger.TAG_QUEUE
 import com.cloudstream.shared.session.SessionProvider
@@ -148,14 +148,15 @@ class RequestQueue(
                 }
                 val finalDomain = result.finalUrl?.let { extractDomain(it) }
                 if (finalDomain != null && finalDomain.isNotBlank() && finalDomain != effectiveStartDomain) {
-                    SessionProvider.addTrustedBrandDomain(finalDomain)
-                    if (leader.allowDomainUpdate && DomainManager.isValidProviderDomain(finalDomain)) {
+                    val finalUrl = result.finalUrl
+                    if (finalUrl != null) SessionProvider.registerRedirectTarget(finalUrl)
+                    if (leader.allowDomainUpdate && finalUrl != null && DomainAuthority.canPromoteToPrimaryDomain(finalUrl)) {
                         ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Leader detected main domain redirect",
                             "from" to effectiveStartDomain, "to" to finalDomain)
                         onDomainRedirect(effectiveStartDomain, finalDomain)
                     } else {
                         ProviderLogger.d(TAG_QUEUE, "executeAsLeader",
-                            "Sub-page redirected cross-domain (registered brand trust, keeping primary domain)",
+                            "Sub-page or non-promotable redirect (keeping primary domain)",
                             "from" to effectiveStartDomain, "to" to finalDomain)
                     }
                 }
@@ -192,9 +193,10 @@ class RequestQueue(
                 val cfResult = solveCfOnBlock(solveUrl, allowedDomains, allowRewrite, leader.allowDomainUpdate)
 
                 if (cfResult.success) {
-                    val contentDomain = cfResult.finalUrl?.let { extractDomain(it) }
-                    if (!contentDomain.isNullOrBlank() && DomainManager.isValidProviderDomain(contentDomain)) {
-                        SessionProvider.addTrustedBrandDomain(contentDomain)
+                    val contentUrl = cfResult.finalUrl
+                    val contentDomain = contentUrl?.let { extractDomain(it) }
+                    if (!contentDomain.isNullOrBlank() && contentUrl != null && DomainAuthority.canPromoteToPrimaryDomain(contentUrl)) {
+                        SessionProvider.registerRedirectTarget(contentUrl)
                         if (leader.allowDomainUpdate && contentDomain != requestDomain) {
                             ProviderLogger.i(TAG_QUEUE, "executeAsLeader", "Post-CF main domain update",
                                 "from" to requestDomain, "to" to contentDomain)
