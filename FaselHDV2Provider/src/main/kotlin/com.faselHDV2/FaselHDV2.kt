@@ -267,28 +267,35 @@ class FaselHDV2 : BaseProvider() {
 
             val referer = "$mainUrl/"
 
-            // Step 4: Try standard extractors first on all watch URLs
-            Log.i(methodTag, "Trying standard extractors on ${watchUrls.size} watch URLs...")
-            var standardExtractorFound = false
-            for ((index, watchUrl) in watchUrls.withIndex()) {
-                Log.d(methodTag, "Checking standard extractors for [$index]: $watchUrl")
-                val links = collectExtractorLinks(watchUrl, referer, subtitleCallback, timeoutMs = 8000L)
-                if (links.isNotEmpty()) {
-                    Log.i(methodTag, "Standard extractor SUCCESS for [$index] (${links.size} links found): $watchUrl")
-                    links.forEach { link ->
-                        Log.i(methodTag, "Delivering link: ${link.name} | ${link.url.take(100)}")
-                        callback(link)
-                    }
-                    standardExtractorFound = true
+            // Step 4: Only run standard extractors on external embed URLs (in parallel).
+            // Same-host `video_player?player_token=` URLs require VideoSnifferEngine directly,
+            // saving ~400-800ms of wasted extractor registry scans per playback.
+            val externalUrls = watchUrls.filterNot { u ->
+                u.contains("video_player", ignoreCase = true) ||
+                    com.cloudstream.shared.domain.DomainAuthority.sameCookieZone(u, mainUrl)
+            }
+            if (externalUrls.isNotEmpty()) {
+                Log.i(methodTag, "Trying standard extractors on ${externalUrls.size} external watch URLs in parallel...")
+                val foundStandard = java.util.concurrent.atomic.AtomicBoolean(false)
+                coroutineScope {
+                    externalUrls.mapIndexed { index, watchUrl ->
+                        async {
+                            val links = collectExtractorLinks(watchUrl, referer, subtitleCallback, timeoutMs = 6000L)
+                            if (links.isNotEmpty()) {
+                                Log.i(methodTag, "Standard extractor SUCCESS for [$index] (${links.size} links): $watchUrl")
+                                links.forEach { callback(it) }
+                                foundStandard.set(true)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                if (foundStandard.get()) {
+                    Log.i(methodTag, "=== loadLinks SUCCESS via standard extractors ===")
+                    return true
                 }
             }
 
-            if (standardExtractorFound) {
-                Log.i(methodTag, "=== loadLinks SUCCESS via standard extractors ===")
-                return true
-            }
-
-            Log.i(methodTag, "No standard extractors triggered. Passing ${watchUrls.size} watch URLs sequentially to VideoSnifferEngine (IPv4 enabled)...")
+            Log.i(methodTag, "Passing ${watchUrls.size} watch URLs sequentially to VideoSnifferEngine (IPv4 enabled)...")
 
             // Step 5: Sequential fallback to VideoSnifferEngine for each watch URL
             val serverSelectors = parser.buildServerSelectors(targetDoc, watchUrls)

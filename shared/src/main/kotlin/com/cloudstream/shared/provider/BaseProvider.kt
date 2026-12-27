@@ -684,31 +684,53 @@ abstract class BaseProvider : MainAPI() {
             }
             
             // ========================================
-            // PHASE 2: Run extractors on ALL resolved URLs in parallel, streaming results as they arrive
+            // PHASE 2: Run extractors on ALL resolved URLs in parallel, streaming results as they arrive.
+            // Once the first playable link arrives, wait a short 1.5s grace window for additional
+            // quality/mirror links, then cancel slow/dead straggler hosts instead of stalling 8s.
             // ========================================
             Log.i(methodTag, "PHASE 2: Trying standard extractors on ${resolvedServers.size} URLs in parallel...")
-            
+
             val anyLinksFound = java.util.concurrent.atomic.AtomicBoolean(false)
-            coroutineScope {
-                resolvedServers.map { (_, resolvedUrl, serverIndex) ->
-                    launch {
-                        try {
-                            val links = collectExtractorLinks(resolvedUrl, referer, subtitleCallback, timeoutMs = 8000L)
-                            if (links.isNotEmpty()) {
-                                Log.i(methodTag, "PHASE 2: Extractor found ${links.size} links for [$serverIndex]: ${resolvedUrl.take(60)}")
-                                anyLinksFound.set(true)
+            val phase2Scope = kotlinx.coroutines.CompletableDeferred<Unit>()
+            try {
+                coroutineScope {
+                    val jobs = resolvedServers.map { (_, resolvedUrl, serverIndex) ->
+                        launch {
+                            try {
+                                val links = collectExtractorLinks(resolvedUrl, referer, subtitleCallback, timeoutMs = 8000L)
+                                if (links.isNotEmpty()) {
+                                    Log.i(methodTag, "PHASE 2: Extractor found ${links.size} links for [$serverIndex]: ${resolvedUrl.take(60)}")
+                                    if (anyLinksFound.compareAndSet(false, true)) {
+                                        phase2Scope.complete(Unit)
+                                    }
+                                }
+                                links.forEach { link ->
+                                    Log.d(methodTag, "PHASE 2: Delivering link: ${link.name} | ${link.url.take(80)}")
+                                    callback(link)
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(methodTag, "PHASE 2: Exception for [$serverIndex]: ${e.message}")
                             }
-                            links.forEach { link ->
-                                Log.d(methodTag, "PHASE 2: Delivering link: ${link.name} | ${link.url.take(80)}")
-                                callback(link)
-                            }
-                        } catch (e: Exception) {
-                            Log.w(methodTag, "PHASE 2: Exception for [$serverIndex]: ${e.message}")
                         }
                     }
+                    // Wait until either all jobs finish OR first link + 1.5s grace window elapses
+                    val graceWatcher = launch {
+                        phase2Scope.await()
+                        delay(1_500L)
+                        val alive = jobs.count { it.isActive }
+                        if (alive > 0) {
+                            Log.i(methodTag, "PHASE 2: Cancelling $alive slow straggler extractor(s) after 1.5s grace window")
+                            jobs.forEach { if (it.isActive) it.cancel() }
+                        }
+                    }
+                    jobs.forEach { it.join() }
+                    graceWatcher.cancel()
                 }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                if (!anyLinksFound.get()) throw kotlinx.coroutines.CancellationException("Outer cancelled")
             }
-            // All launches completed — coroutineScope waited for all children
             
             if (anyLinksFound.get()) {
                 Log.i(methodTag, "PHASE 2 complete: Links delivered incrementally as extractors completed")
