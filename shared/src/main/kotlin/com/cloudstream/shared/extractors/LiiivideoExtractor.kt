@@ -1,8 +1,8 @@
 package com.cloudstream.shared.extractors
 
 import android.util.Log
+import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -24,15 +24,34 @@ class LiiivideoExtractor(
         val tag = "[$name]"
         Log.d(tag, "Fetching $url")
 
-        val html = app.get(url, referer = referer ?: "$mainUrl/").text.replace("\\/", "/")
+        val http = ProviderHttpServiceHolder.getInstance()
+        if (http == null) {
+            Log.w(tag, "ProviderHttpService not initialized")
+            return
+        }
+        val html = try {
+            http.getDocument(
+                url,
+                headers = buildMap { put("Referer", referer ?: "$mainUrl/") },
+                rewriteDomain = false
+            )?.html()
+        } catch (e: Exception) {
+            Log.w(tag, "httpService fetch failed: ${e.message}")
+            null
+        }
+        if (html.isNullOrBlank()) {
+            Log.w(tag, "Empty player page for $url")
+            return
+        }
+        val normalizedHtml = html.replace("\\/", "/")
 
-        var m3u8Url = findM3u8(html)
+        var m3u8Url = findM3u8(normalizedHtml)
         if (m3u8Url == null) {
             val packedRegex = Regex(
                 """eval\(function\(p,a,c,k,e,d\).+?split\(\s*['"]\|['"]\s*\)\s*\)\s*\)""",
                 RegexOption.DOT_MATCHES_ALL
             )
-            for (packed in packedRegex.findAll(html)) {
+            for (packed in packedRegex.findAll(normalizedHtml)) {
                 val unpacked = JsUnpacker(packed.value).unpack()?.replace("\\/", "/") ?: continue
                 m3u8Url = findM3u8(unpacked)
                 if (m3u8Url != null) break

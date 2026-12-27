@@ -3,7 +3,6 @@ package com.movizland
 import android.util.Log
 import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -26,18 +25,24 @@ class Mp4PlusLandExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        // Route through the shared HTTP service so the CF session applies; plain app.get
-        // is only a last-resort fallback if the service is not initialized.
+        // Route through the shared HTTP service so the CF session applies.
+        val http = ProviderHttpServiceHolder.getInstance()
+        if (http == null) {
+            Log.w("[MP4Plus]", "ProviderHttpService not initialized")
+            return
+        }
         val html = try {
-            ProviderHttpServiceHolder.getInstance()
-                ?.getDocument(url, headers = buildMap {
-                    referer?.let { put("Referer", it) }
-                })
-                ?.html()
+            http.getDocument(url, headers = buildMap {
+                referer?.let { put("Referer", it) }
+            })?.html()
         } catch (e: Exception) {
             Log.w("[MP4Plus]", "httpService fetch failed: ${e.message}")
             null
-        } ?: app.get(url, referer = referer ?: "$mainUrl/").text
+        }
+        if (html.isNullOrBlank()) {
+            Log.w("[MP4Plus]", "Empty player page for $url")
+            return
+        }
         val text = html.replace("\\/", "/")
         val labelRegex = Regex("""label\s*:\s*["']([^"']+)["']""")
         val sourceRegex = Regex("""\{[^{}]*?file\s*:\s*["']([^"']+)["'][^{}]*?\}""", RegexOption.DOT_MATCHES_ALL)

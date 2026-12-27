@@ -5,7 +5,6 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import android.content.Context
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.android.ActivityProvider
-import com.cloudstream.shared.extractors.SnifferExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 
 @CloudstreamPlugin
@@ -22,10 +21,6 @@ class EgyBestPlugin : Plugin() {
         // Register extractors
         registerSharedExtractors()
         registerExtractorAPI(EdnPlayerExtractor())
-
-        val sniffer = SnifferExtractor()
-        sniffer.videoSnifferEngine = com.cloudstream.shared.webview.VideoSnifferEngine { ActivityProvider.currentActivity }
-        registerExtractorAPI(sniffer) // Handles sniffer:// URLs (video sniffing fallback)
 
         // Register provider
         registerMainAPI(EgyBest())

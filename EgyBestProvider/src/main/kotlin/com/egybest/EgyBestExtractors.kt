@@ -3,7 +3,6 @@ package com.egybest
 import android.util.Log
 import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -18,8 +17,7 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
  * variants built client-side by replacing 'v.mp4' with '1080.mp4'/'720.mp4'/etc.
  * M3U8 sources are also supported by the same page (checked with `.includes('.m3u8')`).
  *
- * All HTTP goes through the shared ProviderHttpService so the CF session applies;
- * plain app.get is only a last-resort fallback if the service is not initialized.
+ * All HTTP goes through the shared ProviderHttpService so the CF session applies.
  */
 class EdnPlayerExtractor : ExtractorApi() {
     override val name = "EgyBest"
@@ -32,16 +30,23 @@ class EdnPlayerExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
+        val http = ProviderHttpServiceHolder.getInstance()
+        if (http == null) {
+            Log.w("[EgyBest]", "ProviderHttpService not initialized")
+            return
+        }
         val html = try {
-            ProviderHttpServiceHolder.getInstance()
-                ?.getDocument(url, headers = buildMap {
-                    referer?.let { put("Referer", it) }
-                })
-                ?.html()
+            http.getDocument(url, headers = buildMap {
+                referer?.let { put("Referer", it) }
+            })?.html()
         } catch (e: Exception) {
             Log.w("[EgyBest]", "httpService fetch failed: ${e.message}")
             null
-        } ?: app.get(url, referer = referer ?: "$mainUrl/").text
+        }
+        if (html.isNullOrBlank()) {
+            Log.w("[EgyBest]", "Empty player page for $url")
+            return
+        }
 
         val videoUrl = Regex("""videoUrl\s*=\s*["']([^"']+)["']""")
             .find(html)?.groupValues?.get(1)
