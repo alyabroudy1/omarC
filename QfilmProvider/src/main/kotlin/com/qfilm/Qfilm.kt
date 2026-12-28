@@ -6,7 +6,7 @@ import com.lagradost.cloudstream3.*
 
 class Qfilm : BaseProvider() {
     override var name = "كيو فيلم"
-    override val baseDomain get() = "qfilm.tv"
+    override val baseDomain get() = "a.qfilm.tv"
     override val providerName get() = "Qfilm"
     override val githubConfigUrl get() = "https://raw.githubusercontent.com/alyabroudy1/omarC/main/configs/qfilm.json"
     override val paginationFormat get() = "?page=%d"

@@ -6,7 +6,6 @@ import android.content.Context
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.android.ActivityProvider
 import com.cloudstream.shared.extractors.LiiivideoExtractor
-import com.cloudstream.shared.extractors.SnifferExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 
 @CloudstreamPlugin
@@ -25,10 +24,6 @@ class QfilmPlugin : Plugin() {
         registerExtractorAPI(LiiivideoExtractor("https://liiivideo.com", "Liiivideo"))
         registerExtractorAPI(Mp4PlusExtractor())
         registerExtractorAPI(VidSpeedExtractor())
-
-        val sniffer = SnifferExtractor()
-        sniffer.videoSnifferEngine = com.cloudstream.shared.webview.VideoSnifferEngine { ActivityProvider.currentActivity }
-        registerExtractorAPI(sniffer) // Handles sniffer:// URLs (video sniffing fallback)
 
         // Register provider
         registerMainAPI(Qfilm())

@@ -1,13 +1,11 @@
 package com.cloudstream.shared.extractors
 
+import android.util.Log
+import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.M3u8Helper
-import android.util.Log
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
@@ -38,27 +36,19 @@ class VidaraExtractor(
                 return
             }
 
-            val body = JSONObject().put("filecode", filecode).toString()
-                .toRequestBody("application/json".toMediaType())
-            val request = okhttp3.Request.Builder()
-                .url("$mainUrl/api/stream")
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .header("Referer", url)
-                .header(
-                    "User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
-                )
-                .post(body)
-                .build()
-
-            val responseBody = app.baseClient.newCall(request).execute().use {
-                if (!it.isSuccessful) {
-                    Log.w(methodTag, "HTTP ${it.code} for $filecode")
-                    return
-                }
-                it.body?.string().orEmpty()
+            val http = ProviderHttpServiceHolder.getInstance()
+            if (http == null) {
+                Log.w(methodTag, "ProviderHttpService not initialized")
+                return
             }
+            val body = JSONObject().put("filecode", filecode).toString()
+            val responseBody = http.postJsonText(
+                url = "$mainUrl/api/stream",
+                json = body,
+                referer = url,
+                headers = mapOf("Accept" to "application/json"),
+                rewriteDomain = false
+            ).orEmpty()
             if (responseBody.isBlank()) return
 
             val streamingUrl = try {

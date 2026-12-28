@@ -20,9 +20,9 @@ class QfilmParser : NewBaseParser() {
     }
 
     override val mainPageConfig = MainPageConfig(
-        container = "a.q-film-card",
+        container = "div.q-film-card",
         title = CssSelector("h3.q-film-title", "title, text"),
-        url = CssSelector("", "href"),
+        url = CssSelector("a.qf-title-link", "href"),
         poster = CssSelector("img", "src, data-src")
     )
 
@@ -60,9 +60,9 @@ class QfilmParser : NewBaseParser() {
     )
 
     override val episodeConfig = EpisodeConfig(
-        container = "a.qf-film",
-        title = CssSelector("", "title, text"),
-        url = CssSelector("", "href"),
+        container = "div.qf-film",
+        title = CssSelector("a.qf-title-link", "title, text"),
+        url = CssSelector("a.qf-title-link", "href"),
         episode = CssSelector(".qf-order bdi", "text"),
         poster = CssSelector("img", "src, data-src")
     )
@@ -78,7 +78,7 @@ class QfilmParser : NewBaseParser() {
         if (url.contains("/movieseries")) return true
         if (url.contains("/movie/")) return false
         if (title.contains("سلسلة")) return true
-        if (element is Document && element.select("main a.qf-film").isNotEmpty()) return true
+        if (element is Document && element.select("main div.qf-film").isNotEmpty()) return true
         return false
     }
 
@@ -87,7 +87,7 @@ class QfilmParser : NewBaseParser() {
     override fun parseLoadPage(doc: Document, url: String): ParserInterface.ParsedLoadData? {
         val graph = parseLdGraph(doc)
         val series = url.contains("/movieseries") ||
-            (!url.contains("/movie/") && doc.select("main a.qf-film").isNotEmpty())
+            (!url.contains("/movie/") && doc.select("main div.qf-film").isNotEmpty())
         val movieLd = graph.firstOrNull { it.optString("@type") == "Movie" }
         val collectionLd = graph.firstOrNull { it.optString("@type") == "CollectionPage" }
         val primary = movieLd ?: collectionLd
@@ -183,10 +183,10 @@ class QfilmParser : NewBaseParser() {
                 val uri = java.net.URI(location)
                 "${uri.scheme}://${uri.rawAuthority}"
             } else {
-                "https://qfilm.tv"
+                "https://a.qfilm.tv"
             }
         } catch (_: Exception) {
-            "https://qfilm.tv"
+            "https://a.qfilm.tv"
         }
         return "$origin/${value.trimStart('/')}"
     }

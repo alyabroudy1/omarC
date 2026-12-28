@@ -57,8 +57,22 @@ fun Plugin.registerSharedExtractors() {
     // Byse clone seen on Wecima (same scheme)
     registerExtractorAPI(ByseExtractor("byselapuix.com", "Byselapuix"))
 
+    // Video hosts used by the Arabic VOD providers (Cima4u, Fushaar, Movizland, ...)
+    // Registered here so they take priority over the built-in raw-app versions and
+    // route all requests through ProviderHttpService (host-isolated cookies + CF).
+    registerExtractorAPI(VinovoExtractor())
+    registerExtractorAPI(ContentStExtractor())
+    registerExtractorAPI(VoeExtractor())
+    registerExtractorAPI(VoeExtractor("https://brittanytotalunder.com", "Voe"))
+    registerExtractorAPI(PlaymogoExtractor())
+    registerExtractorAPI(HotcimaExtractor())
+    registerExtractorAPI(AnafastExtractor())
+
     // EarnVids and its proxies
     registerExtractorAPI(EarnVidsExtractor())
+    registerExtractorAPI(EarnVidsExtractor("domdomtk.cyou", "DomDomTk"))
+    registerExtractorAPI(EarnVidsExtractor("m1xdrop.bz", "M1xDrop"))
+    registerExtractorAPI(EarnVidsExtractor("mixdroop.net", "MixDroop"))
     registerExtractorAPI(EarnVidsExtractor("dingtezuni.com"))
     registerExtractorAPI(EarnVidsExtractor("fsdcmo.sbs", "StreamGH"))
     registerExtractorAPI(EarnVidsExtractor("govid.live", "GoVid"))
@@ -93,8 +107,9 @@ fun Plugin.registerSharedExtractors() {
     registerExtractorAPI(UqloadIs())
     registerExtractorAPI(UqloadVc())
 
-    // Vidara (vidaraa.cc /e/ embeds -> POST /api/stream -> m3u8)
+    // Vidara (vidaraa.cc / vidara.to /e/ embeds -> POST /api/stream -> m3u8)
     registerExtractorAPI(VidaraExtractor())
+    registerExtractorAPI(VidaraExtractor("vidara.to", "VidaraTo"))
 
     // Luluvid
     registerExtractorAPI(LuluvidExtractor())

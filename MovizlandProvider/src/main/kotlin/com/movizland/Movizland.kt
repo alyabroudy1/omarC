@@ -14,7 +14,7 @@ class Movizland : BaseProvider() {
 
     // Note: every path must end with "/" so pagination ("page/%d/") appends cleanly.
     override val mainPage = mainPageOf(
-        "/" to "احدث الاضافات",
+        "/aflam/" to "احدث الاضافات",
         "/mosalsalat/" to "مسلسلات",
         "/mosalsalat/arabic/" to "مسلسلات عربية",
         "/aflam/foreign/" to "افلام اجنبي",

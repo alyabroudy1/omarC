@@ -4,7 +4,6 @@ import android.content.Context
 import com.cloudstream.shared.android.ActivityProvider
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.extractors.LiiivideoExtractor
-import com.cloudstream.shared.extractors.VidaraExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.Plugin
@@ -24,7 +23,6 @@ class FushaarPlugin : Plugin() {
         registerSharedExtractors()
         // Fushaar server hosts not covered by the shared list
         registerExtractorAPI(LiiivideoExtractor("https://liiivideo.com", "Liiivideo"))
-        registerExtractorAPI(VidaraExtractor("vidara.to", "VidaraTo"))
         registerExtractorAPI(FushaarMp4PlusExtractor())
         registerExtractorAPI(FushaarVidSpeedExtractor())
 

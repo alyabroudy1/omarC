@@ -1,7 +1,7 @@
 package com.cloudstream.shared.extractors
 
+import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -171,7 +171,19 @@ class PackerObfuscationStrategy : EarnVidsObfuscationStrategy {
             }
         }
 
-        // Target 3: Quick fallback if JSON bracket wasn't matched but keys are there
+        // Target 3: MDCore.vurl / MDCore.wurl (mixdroop.net / m1xdrop.bz family)
+        // Unpacked output looks like:
+        //   MDCore.poster="//host/thumbs/id.jpg";MDCore.wurl="//host/v2/id.mp4?s=..."
+        val mdcoreRegex = Regex("""MDCore\.(?:wurl|vurl)\s*=\s*['"]([^'"]+)['"]""")
+        for (mdcoreMatch in mdcoreRegex.findAll(unpackedPayload)) {
+            val candidate = mdcoreMatch.groupValues[1].trim()
+            if (candidate.isNotBlank() && !candidate.contains(".jpg", ignoreCase = true)) {
+                Log.d("EarnVidsExtractor", "✅ Extracted stream via [MDCore]: ${candidate.take(100)}")
+                return candidate
+            }
+        }
+
+        // Target 4: Quick fallback if JSON bracket wasn't matched but keys are there
         val fallbackBest = pickBestHlsVariant(unpackedPayload)
         if (!fallbackBest.isNullOrBlank()) {
             Log.d("EarnVidsExtractor", "✅ Extracted M3U8 via Regex [hlsN]: ${fallbackBest.take(100)}")
@@ -248,11 +260,21 @@ class EarnVidsExtractor(
                 "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
                 "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language" to "en-US,en;q=0.5",
-                "Connection" to "keep-alive"
+                "Referer" to activeReferer
             )
             
-            Log.d("EarnVidsExtractor", "📥 Requesting payload with spoofed Windows headers...")
-            val response = app.get(finalUrl, referer = activeReferer, headers = headers).text
+            Log.d("EarnVidsExtractor", "📥 Requesting payload through shared HTTP service...")
+            val http = ProviderHttpServiceHolder.getInstance()
+            if (http == null) {
+                Log.w("EarnVidsExtractor", "ProviderHttpService not initialized")
+                return
+            }
+            val response = http.getDocument(finalUrl, headers = headers, rewriteDomain = false)?.html()
+                ?: ""
+            if (response.isBlank()) {
+                Log.w("EarnVidsExtractor", "Empty response for $finalUrl")
+                return
+            }
             Log.d("EarnVidsExtractor", "✅ Response acquired. Length: ${response.length}")
             
             // Extract proprietary Javascript cookies (e.g. $.cookie('file_id', ...))

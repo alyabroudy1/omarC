@@ -37,6 +37,8 @@ import org.jsoup.nodes.Document
 import java.net.URI
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * THE GATEWAY - Single entry point for all provider HTTP operations.
@@ -492,6 +494,35 @@ class ProviderHttpService private constructor(
     suspend fun postDebug(url: String, data: Map<String, String>, referer: String? = null, headers: Map<String, String> = emptyMap(), rewriteDomain: Boolean = false): RequestResult {
         val fullUrl = buildUrl(url)
         return executePostRequest(fullUrl, data, referer, headers, rewriteDomain)
+    }
+
+    /**
+     * POST a raw JSON body through the shared session-aware HTTP client.
+     *
+     * Extractor APIs such as MySeed (`content.st`) validate an anti-bot payload signed with
+     * SHA-256 of the embed's plan JSON, and Vinovo hands back a short-lived playback token.
+     * Both require the same per-host cookies / UA / TLS handling as [getDocument].
+     */
+    suspend fun postJsonText(
+        url: String,
+        json: String,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        rewriteDomain: Boolean = false
+    ): String? {
+        val fullUrl = buildUrl(url)
+        return executeJsonPostRequest(fullUrl, json, referer, headers, rewriteDomain).html
+    }
+
+    suspend fun postJsonDebug(
+        url: String,
+        json: String,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        rewriteDomain: Boolean = false
+    ): RequestResult {
+        val fullUrl = buildUrl(url)
+        return executeJsonPostRequest(fullUrl, json, referer, headers, rewriteDomain)
     }
 
     suspend fun sniffVideos(url: String): List<VideoSource> {
@@ -1127,6 +1158,26 @@ class ProviderHttpService private constructor(
     }
 
     internal suspend fun executePostRequest(url: String, data: Map<String, String>, referer: String? = null, customHeaders: Map<String, String> = emptyMap(), rewriteDomain: Boolean = false): RequestResult {
+        val formBody = okhttp3.FormBody.Builder().apply {
+            for ((k, v) in data) {
+                add(k, v)
+            }
+        }.build()
+        return executeRequestBody(url, formBody, referer, customHeaders, rewriteDomain)
+    }
+
+    internal suspend fun executeJsonPostRequest(url: String, json: String, referer: String? = null, customHeaders: Map<String, String> = emptyMap(), rewriteDomain: Boolean = false): RequestResult {
+        val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+        return executeRequestBody(url, body, referer, customHeaders, rewriteDomain)
+    }
+
+    private suspend fun executeRequestBody(
+        url: String,
+        body: okhttp3.RequestBody,
+        referer: String? = null,
+        customHeaders: Map<String, String> = emptyMap(),
+        rewriteDomain: Boolean = false
+    ): RequestResult {
         return try {
             val targetUrl = if (rewriteDomain) rewriteUrlIfNeeded(url) else url
             val urlDomain = try { java.net.URL(targetUrl).host } catch (_: Exception) { null }
@@ -1152,12 +1203,6 @@ class ProviderHttpService private constructor(
                 "hasCookie" to (cookiesForHost(urlDomain).isNotEmpty() || !callerExplicitCookie.isNullOrBlank())
             )
 
-            val formBody = okhttp3.FormBody.Builder().apply {
-                for ((k, v) in data) {
-                    add(k, v)
-                }
-            }.build()
-
             val clientBuilder = app.baseClient.newBuilder()
                 .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
                 .applyDnsPolicy()
@@ -1179,7 +1224,7 @@ class ProviderHttpService private constructor(
             val okRequest = okhttp3.Request.Builder()
                 .url(targetUrl)
                 .headers(headerBuilder.build())
-                .post(formBody)
+                .post(body)
                 .build()
 
             executeRequestHelper(directClient, okRequest)
@@ -1201,7 +1246,7 @@ class ProviderHttpService private constructor(
                 config.trustedDomains.any { responseDomain.contains(it, ignoreCase = true) }
             )
 
-        if (samePrimaryZone || isTrustedSecondary) {
+        if (responseDomain.isNotBlank()) {
             val newCookies = mutableMapOf<String, String>()
             val cookieHeaders = response.headers("Set-Cookie")
             for (setCookie in cookieHeaders) {
@@ -1214,6 +1259,8 @@ class ProviderHttpService private constructor(
                 if (samePrimaryZone) {
                     updateCookies(newCookies, fromWebView = false)
                 } else {
+                    // Isolated per-host jar: embed/extractor hosts must keep their own session
+                    // cookies (Vinovo, MySeed, Doodstream, ...) without touching the provider zone.
                     storeSecondaryHostCookies(responseDomain, newCookies, fromWebView = false)
                 }
             }

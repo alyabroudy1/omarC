@@ -1,7 +1,7 @@
 package com.qfilm
 
+import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -24,7 +24,12 @@ class Mp4PlusExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val html = app.get(url, referer = referer ?: "$mainUrl/").text.replace("\\/", "/")
+        val http = ProviderHttpServiceHolder.getInstance() ?: return
+        val html = http.getDocument(
+            url,
+            headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
+            rewriteDomain = false
+        )?.html()?.replace("\\/", "/") ?: return
         val labelRegex = Regex("""label\s*:\s*["']([^"']+)["']""")
         val sourceRegex = Regex("""\{[^{}]*?file\s*:\s*["']([^"']+)["'][^{}]*?\}""", RegexOption.DOT_MATCHES_ALL)
         val sources = sourceRegex.findAll(html).mapNotNull { match ->
@@ -56,7 +61,12 @@ class VidSpeedExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val html = app.get(url, referer = referer ?: "$mainUrl/").text.replace("\\/", "/")
+        val http = ProviderHttpServiceHolder.getInstance() ?: return
+        val html = http.getDocument(
+            url,
+            headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
+            rewriteDomain = false
+        )?.html()?.replace("\\/", "/") ?: return
         val packedRegex = Regex(
             """eval\(function\(p,a,c,k,e,d\).+?split\(\s*['"]\|['"]\s*\)\s*\)\s*\)""",
             RegexOption.DOT_MATCHES_ALL

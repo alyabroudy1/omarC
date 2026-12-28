@@ -95,7 +95,9 @@ class MovizlandParser : NewBaseParser() {
     }
 
     override fun getPlayerPageUrl(doc: Document): String? {
-        return doc.selectFirst(".video-play a[href]")?.attr("href")?.trim()?.takeIf { it.startsWith("http") }
+        return doc.selectFirst(".video-play a[href]")?.attr("href")?.trim()
+            ?.takeIf { it.startsWith("http") }
+            ?.replace("//watch/", "/watch/")
     }
 
     override fun extractWatchServersUrls(doc: Document): List<String> {
