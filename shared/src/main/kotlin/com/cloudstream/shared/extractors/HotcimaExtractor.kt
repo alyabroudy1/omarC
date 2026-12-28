@@ -52,12 +52,11 @@ class HotcimaExtractor(
         }
 
         val doc = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 embedUrl,
                 headers = buildMap {
                     referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
-                },
-                rewriteDomain = false
+                }
             )
         } catch (e: Exception) {
             Log.w(tag, "Embed fetch failed: ${e.message}")

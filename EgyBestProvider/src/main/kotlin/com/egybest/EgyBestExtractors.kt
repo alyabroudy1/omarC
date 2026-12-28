@@ -37,10 +37,9 @@ class EdnPlayerExtractor : ExtractorApi() {
         }
         val effectiveReferer = referer?.takeIf { it.isNotBlank() } ?: "https://egybesttv.click/"
         val html = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 url,
-                headers = mapOf("Referer" to effectiveReferer),
-                rewriteDomain = false
+                headers = mapOf("Referer" to effectiveReferer)
             )?.html()
         } catch (e: Exception) {
             Log.w("[EgyBest]", "httpService fetch failed: ${e.message}")

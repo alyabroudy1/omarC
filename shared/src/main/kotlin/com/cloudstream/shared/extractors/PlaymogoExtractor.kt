@@ -51,12 +51,11 @@ class PlaymogoExtractor(
         }
 
         val doc = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 embedUrl,
                 headers = buildMap {
                     referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
-                },
-                rewriteDomain = false
+                }
             )
         } catch (e: Exception) {
             Log.w(tag, "Embed fetch failed: ${e.message}")
@@ -82,13 +81,12 @@ class PlaymogoExtractor(
 
         val passUrl = if (passPath.startsWith("http")) passPath else "$origin$passPath"
         val prefix = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 passUrl,
                 headers = mapOf(
                     "Referer" to embedUrl,
                     "Accept" to "*/*"
-                ),
-                rewriteDomain = false
+                )
             )?.body()?.text()?.trim()
         } catch (e: Exception) {
             Log.w(tag, "pass_md5 fetch failed: ${e.message}")

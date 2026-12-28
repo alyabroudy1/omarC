@@ -34,10 +34,9 @@ class Mp4PlusExtractor(
             return
         }
         val html = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 url,
-                headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
-                rewriteDomain = false
+                headers = mapOf("Referer" to (referer ?: "$mainUrl/"))
             )?.html()?.replace("\\/", "/")
         } catch (e: Exception) {
             Log.w(tag, "httpService fetch failed: ${e.message}")
@@ -84,10 +83,9 @@ class VidSpeedExtractor(
             return
         }
         val html = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 url,
-                headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
-                rewriteDomain = false
+                headers = mapOf("Referer" to (referer ?: "$mainUrl/"))
             )?.html()?.replace("\\/", "/")
         } catch (e: Exception) {
             Log.w(tag, "httpService fetch failed: ${e.message}")

@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import android.content.Context
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.android.ActivityProvider
+import com.cloudstream.shared.extractors.registerPluginExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 
 @CloudstreamPlugin
@@ -20,7 +21,7 @@ class EgyBestPlugin : Plugin() {
 
         // Register extractors
         registerSharedExtractors()
-        registerExtractorAPI(EdnPlayerExtractor())
+        registerPluginExtractor(EdnPlayerExtractor())
 
         // Register provider
         registerMainAPI(EgyBest())

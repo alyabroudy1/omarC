@@ -802,33 +802,38 @@ abstract class BaseProvider : MainAPI() {
     ): List<ExtractorLink> {
         Log.d("BaseProvider", "collectExtractorLinks starting for URL: $targetUrl")
 
-        // Direct media URL (e.g. CDN .mp4 / .m3u8 download or watch link): emit directly
-        // instead of passing to loadExtractor(), which only matches embed hosts.
-        val cleanPath = targetUrl.substringBefore('?').substringBefore('#').lowercase()
-        if (cleanPath.endsWith(".mp4") || cleanPath.endsWith(".m3u8") || cleanPath.endsWith(".mkv")) {
-            val type = if (cleanPath.endsWith(".m3u8")) {
-                com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8
-            } else {
-                com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
-            }
-            val direct = com.lagradost.cloudstream3.utils.newExtractorLink(
-                source = name,
-                name = "$name Direct",
-                url = targetUrl,
-                type = type
-            ) {
-                this.referer = referer
-            }
-            Log.d("BaseProvider", "collectExtractorLinks emitted direct media link: ${targetUrl.take(80)}")
-            return listOf(direct)
-        }
+        // Always bind this provider's active ProviderHttpService inside this ClassLoader before
+        // running local extractors so cookies, UA, and session belong to the active provider.
+        ProviderHttpServiceHolder.initialize(httpService)
 
         val collected = java.util.concurrent.CopyOnWriteArrayList<ExtractorLink>()
         
         try {
             withTimeoutOrNull(timeoutMs) {
-                loadExtractor(targetUrl, referer, subtitleCallback) { link ->
-                    collected.add(link)
+                // Step A: Resolve against THIS plugin's own ClassLoader-local registry first,
+                // completely immune to cross-plugin global extractorApis load-order collisions.
+                val localOutcome = com.cloudstream.shared.extractors.PluginExtractorRegistry.load(
+                    url = targetUrl,
+                    referer = referer,
+                    subtitleCallback = subtitleCallback,
+                    callback = { link -> collected.add(link) }
+                )
+
+                // Step B: Fall back to CloudStream's host-global loadExtractor ONLY when no
+                // local extractor claimed the host (e.g. CloudStream's 200+ built-in extractors).
+                if (localOutcome == com.cloudstream.shared.extractors.PluginExtractorRegistry.MatchOutcome.NO_MATCH) {
+                    loadExtractor(targetUrl, referer, subtitleCallback) { link ->
+                        collected.add(link)
+                    }
+                }
+
+                // Step C: Validated direct-media fallback — runs ONLY after extractors emitted
+                // 0 links, so registered extractors are never shadowed, and verifies actual media
+                // content so HTML download landing pages ending in ".mp4" are never emitted.
+                if (collected.isEmpty()) {
+                    probeValidatedDirectMediaLinks(targetUrl, referer).forEach { link ->
+                        collected.add(link)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -837,6 +842,70 @@ abstract class BaseProvider : MainAPI() {
         
         Log.d("BaseProvider", "collectExtractorLinks finished. Found ${collected.size} links")
         return collected.toList()
+    }
+
+    /**
+     * Validates and constructs direct media links (`.m3u8`, `.mp4`, `.mkv`) only when no
+     * registered [com.lagradost.cloudstream3.utils.ExtractorApi] handled [targetUrl].
+     *
+     * - `.m3u8` is parsed via [com.lagradost.cloudstream3.utils.M3u8Helper.generateM3u8], which
+     *   fetches and validates the HLS playlist (HTML pages yield 0 links).
+     * - `.mp4` / `.mkv` performs a 1-byte `Range: bytes=0-0` header probe and rejects non-2xx
+     *   responses or `text/html` landing pages.
+     */
+    private suspend fun probeValidatedDirectMediaLinks(
+        targetUrl: String,
+        referer: String
+    ): List<ExtractorLink> {
+        val cleanPath = targetUrl.substringBefore('?').substringBefore('#').lowercase()
+        if (!cleanPath.endsWith(".mp4") && !cleanPath.endsWith(".m3u8") && !cleanPath.endsWith(".mkv")) {
+            return emptyList()
+        }
+
+        return try {
+            if (cleanPath.endsWith(".m3u8")) {
+                com.lagradost.cloudstream3.utils.M3u8Helper.generateM3u8(
+                    source = name,
+                    streamUrl = targetUrl,
+                    referer = referer,
+                    name = "$name Direct"
+                )
+            } else {
+                val isRealMedia = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    httpService.getRaw(
+                        url = targetUrl,
+                        headers = mapOf(
+                            "Referer" to referer,
+                            "Range" to "bytes=0-0"
+                        ),
+                        useSession = false
+                    ).use { resp ->
+                        val ct = resp.header("Content-Type").orEmpty()
+                        (resp.code in 200..206) && !ct.contains("text/html", ignoreCase = true)
+                    }
+                }
+                if (!isRealMedia) {
+                    Log.w("$providerName.directMedia", "Rejected non-video/HTML direct URL: ${targetUrl.take(80)}")
+                    emptyList()
+                } else {
+                    listOf(
+                        com.lagradost.cloudstream3.utils.newExtractorLink(
+                            source = name,
+                            name = "$name Direct",
+                            url = targetUrl,
+                            type = com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
+                        ) {
+                            this.referer = referer
+                        }
+                    )
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("$providerName.directMedia", "Direct media probe failed for ${targetUrl.take(80)}: ${e.message}")
+            emptyList()
+        }
     }
     
     /**
@@ -871,8 +940,9 @@ abstract class BaseProvider : MainAPI() {
                 )
                 Log.d("$providerName.awaitSnifferResult", "Sniffer URL: $sniffUrl")
                 
-                // Use loadExtractor which will trigger SnifferExtractor
-                loadExtractor(sniffUrl, referer, subtitleCallback) { link ->
+                // Dispatch SnifferExtractor through this plugin's local registry first (falling
+                // back to global loadExtractor if needed) so sniffing runs in this ClassLoader.
+                val handleSniffedLink: (ExtractorLink) -> Unit = { link ->
                     Log.i("$providerName.awaitSnifferResult", "CALLBACK FIRED! URL=${link.url.take(80)}")
                     val isAudioChunk = link.url.contains("audio", ignoreCase = true) && link.url.contains(".mp4", ignoreCase = true)
                     val isPlayableCapture = VideoUrlClassifier.isPlayableCapture(link.url)
@@ -885,6 +955,15 @@ abstract class BaseProvider : MainAPI() {
                     } else if (!isPlayableCapture) {
                         Log.w("$providerName.awaitSnifferResult", "Rejected non-playable URL from sniffer: ${link.url.take(80)}")
                     }
+                }
+                val sniffOutcome = com.cloudstream.shared.extractors.PluginExtractorRegistry.load(
+                    sniffUrl,
+                    referer,
+                    subtitleCallback,
+                    handleSniffedLink
+                )
+                if (sniffOutcome == com.cloudstream.shared.extractors.PluginExtractorRegistry.MatchOutcome.NO_MATCH) {
+                    loadExtractor(sniffUrl, referer, subtitleCallback, handleSniffedLink)
                 }
                 
                 // loadExtractor returned — if callback never fired (user cancelled, error, no video),

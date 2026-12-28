@@ -99,10 +99,19 @@ class FushaarParser : NewBaseParser() {
     override fun extractWatchServersUrls(doc: Document): List<String> {
         val embedUrls = mutableListOf<String>()
         val downloadUrls = mutableListOf<String>()
+        val voeDownloadRegex = Regex("""^(https?://(?:www\.)?voe\.[a-z0-9.-]+)/([A-Za-z0-9]+)/download/?$""", RegexOption.IGNORE_CASE)
 
         fun classifyAndAdd(raw: String) {
             val value = raw.trim()
             if (!value.startsWith("http://") && !value.startsWith("https://")) return
+
+            // Fushaar frequently lists Voe only as `https://voe.sx/<id>/download` without a
+            // separate `/e/<id>` entry; convert it to the canonical embed URL so VoeExtractor runs.
+            voeDownloadRegex.matchEntire(value)?.let { m ->
+                embedUrls.add("${m.groupValues[1]}/e/${m.groupValues[2]}")
+                return
+            }
+
             val lower = value.lowercase()
             val isDownloadPage = lower.endsWith("/download") ||
                 lower.contains("/dl/") ||

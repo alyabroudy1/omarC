@@ -744,6 +744,27 @@ class ProviderHttpService private constructor(
         return null
     }
 
+    /**
+     * Fetches a third-party embed page through the session-aware HTTP stack (per-hop host
+     * cookies, sanitized headers, and invisible Tier-3 Chrome-TLS fallback) WITHOUT ever
+     * popping up a fullscreen interactive Cloudflare WebView dialog during parallel Phase 2
+     * multi-mirror extraction.
+     *
+     * Provider pages and CF-protected provider embeds (e.g. `LarozaExtractor`) keep calling
+     * [getDocument] with its default `allowWebViewFallback = true`.
+     */
+    suspend fun getEmbedDocument(
+        url: String,
+        headers: Map<String, String> = emptyMap()
+    ): Document? = getDocument(
+        url = url,
+        headers = headers,
+        checkDomainChange = false,
+        rewriteDomain = false,
+        allowCached = false,
+        allowWebViewFallback = false
+    )
+
     suspend fun getDocument(
         url: String,
         headers: Map<String, String> = emptyMap(),
@@ -754,7 +775,14 @@ class ProviderHttpService private constructor(
          * seconds page is definitely acceptable — a detail page being re-read to extract watch
          * links, not a listing being refreshed.
          */
-        allowCached: Boolean = false
+        allowCached: Boolean = false,
+        /**
+         * Whether an interactive Cloudflare challenge may escalate to a visible WebView solve.
+         * Defaults to `true` for full backward compatibility across all providers and CF-protected
+         * provider embeds (`LarozaExtractor`); third-party mirror extractors opt out via
+         * [getEmbedDocument].
+         */
+        allowWebViewFallback: Boolean = true
     ): Document? {
         if (allowCached) {
             cachedPage(url, rewriteDomain)?.let { hit ->
@@ -808,20 +836,13 @@ class ProviderHttpService private constructor(
             val solveTargetUrl = result.finalUrl?.takeIf { it.isNotBlank() } ?: url
             val cfBreakerDomain = extractDomain(solveTargetUrl)
 
-            // Never pop up a fullscreen CF WebView for an untrusted third-party embed host
-            // fetched with rewriteDomain=false (e.g. a dead mirror during parallel PHASE 2
-            // extraction). Provider pages and trusted embed domains still get full CF solve.
-            val isPrimaryOrTrustedHost = rewriteDomain ||
-                SessionProvider.areSameRegistrableDomain(cfBreakerDomain, sessionState.domain) ||
-                config.trustedDomains.any { cfBreakerDomain.contains(it, ignoreCase = true) }
-
             // Circuit open: this domain has failed CF-solve repeatedly and recently — don't
             // launch another 30-120s WebView session that's almost certainly going to fail too.
             if (DomainCircuitBreaker.isOpen(cfBreakerDomain)) {
                 return doc
             }
 
-            if (config.webViewEnabled && isPrimaryOrTrustedHost) {
+            if (config.webViewEnabled && allowWebViewFallback) {
                 ProviderLogger.w(TAG_PROVIDER_HTTP, "getDocument", "CF blocked - WebView fallback queueing",
                     "url" to solveTargetUrl.take(80))
 

@@ -54,12 +54,11 @@ class VoeExtractor(
         for (hop in 0..3) {
             finalUrl = currentUrl
             val doc = try {
-                http.getDocument(
+                http.getEmbedDocument(
                     currentUrl,
                     headers = buildMap {
                         if (referer?.isNotBlank() == true && hop == 0) put("Referer", referer)
-                    },
-                    rewriteDomain = false
+                    }
                 )
             } catch (e: Exception) {
                 Log.w(tag, "Fetch failed ($currentUrl): ${e.message}")

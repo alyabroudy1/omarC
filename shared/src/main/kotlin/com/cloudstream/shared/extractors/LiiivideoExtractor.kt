@@ -30,10 +30,9 @@ class LiiivideoExtractor(
             return
         }
         val html = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 url,
-                headers = buildMap { put("Referer", referer ?: "$mainUrl/") },
-                rewriteDomain = false
+                headers = buildMap { put("Referer", referer ?: "$mainUrl/") }
             )?.html()
         } catch (e: Exception) {
             Log.w(tag, "httpService fetch failed: ${e.message}")

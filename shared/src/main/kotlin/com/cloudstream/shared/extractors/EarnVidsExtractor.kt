@@ -269,7 +269,7 @@ class EarnVidsExtractor(
                 Log.w("EarnVidsExtractor", "ProviderHttpService not initialized")
                 return
             }
-            val response = http.getDocument(finalUrl, headers = headers, rewriteDomain = false)?.html()
+            val response = http.getEmbedDocument(finalUrl, headers = headers)?.html()
                 ?: ""
             if (response.isBlank()) {
                 Log.w("EarnVidsExtractor", "Empty response for $finalUrl")

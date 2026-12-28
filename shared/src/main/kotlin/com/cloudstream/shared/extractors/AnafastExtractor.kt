@@ -37,12 +37,11 @@ class AnafastExtractor(
             return
         }
         val html = try {
-            http.getDocument(
+            http.getEmbedDocument(
                 url,
                 headers = buildMap {
                     referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
-                },
-                rewriteDomain = false
+                }
             )?.html()?.replace("\\/", "/")
         } catch (e: Exception) {
             Log.w(tag, "httpService fetch failed: ${e.message}")
