@@ -801,6 +801,28 @@ abstract class BaseProvider : MainAPI() {
         timeoutMs: Long
     ): List<ExtractorLink> {
         Log.d("BaseProvider", "collectExtractorLinks starting for URL: $targetUrl")
+
+        // Direct media URL (e.g. CDN .mp4 / .m3u8 download or watch link): emit directly
+        // instead of passing to loadExtractor(), which only matches embed hosts.
+        val cleanPath = targetUrl.substringBefore('?').substringBefore('#').lowercase()
+        if (cleanPath.endsWith(".mp4") || cleanPath.endsWith(".m3u8") || cleanPath.endsWith(".mkv")) {
+            val type = if (cleanPath.endsWith(".m3u8")) {
+                com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8
+            } else {
+                com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
+            }
+            val direct = com.lagradost.cloudstream3.utils.newExtractorLink(
+                source = name,
+                name = "$name Direct",
+                url = targetUrl,
+                type = type
+            ) {
+                this.referer = referer
+            }
+            Log.d("BaseProvider", "collectExtractorLinks emitted direct media link: ${targetUrl.take(80)}")
+            return listOf(direct)
+        }
+
         val collected = java.util.concurrent.CopyOnWriteArrayList<ExtractorLink>()
         
         try {

@@ -127,26 +127,43 @@ class Cima4u : BaseProvider() {
             }
             Log.d(methodTag, "key=$resolveKey csrf=${csrfToken != null} servers=${servers.size}")
 
-            // Step 3: resolve every server, unwrap /m/ page, run extractors
+            // Step 3: resolve every server, unwrap /m/ page, run extractors (with 1.5s grace window after first link)
+            val embedReferer = "${mainUrl.trimEnd('/')}/"
             val anyLinksFound = java.util.concurrent.atomic.AtomicBoolean(false)
-            coroutineScope {
-                servers.forEach { (token, label) ->
-                    launch {
-                        try {
-                            val embed = resolveServerEmbed(resolveKey, token, csrfToken, watchUrl, methodTag)
-                                ?: return@launch
-                            Log.d(methodTag, "Resolved [$label]: ${embed.take(80)}")
-                            val links = collectExtractorLinks(embed, watchUrl, subtitleCallback, timeoutMs = 8000L)
-                            if (links.isNotEmpty()) {
-                                Log.i(methodTag, "[$label] ${links.size} link(s)")
-                                anyLinksFound.set(true)
-                                links.forEach(callback)
+            val firstLinkFound = kotlinx.coroutines.CompletableDeferred<Unit>()
+            try {
+                coroutineScope {
+                    val jobs = servers.map { (token, label) ->
+                        launch {
+                            try {
+                                val embed = resolveServerEmbed(resolveKey, token, csrfToken, watchUrl, methodTag)
+                                    ?: return@launch
+                                Log.d(methodTag, "Resolved [$label]: ${embed.take(80)}")
+                                val links = collectExtractorLinks(embed, embedReferer, subtitleCallback, timeoutMs = 8000L)
+                                if (links.isNotEmpty()) {
+                                    Log.i(methodTag, "[$label] ${links.size} link(s)")
+                                    if (anyLinksFound.compareAndSet(false, true)) {
+                                        firstLinkFound.complete(Unit)
+                                    }
+                                    links.forEach(callback)
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(methodTag, "[$label] failed: ${e.message}")
                             }
-                        } catch (e: Exception) {
-                            Log.w(methodTag, "[$label] failed: ${e.message}")
                         }
                     }
+                    val graceWatcher = launch {
+                        firstLinkFound.await()
+                        kotlinx.coroutines.delay(1_500L)
+                        jobs.forEach { if (it.isActive) it.cancel() }
+                    }
+                    jobs.forEach { it.join() }
+                    graceWatcher.cancel()
                 }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                if (!anyLinksFound.get()) throw kotlinx.coroutines.CancellationException("Outer cancelled")
             }
 
             if (anyLinksFound.get()) return true

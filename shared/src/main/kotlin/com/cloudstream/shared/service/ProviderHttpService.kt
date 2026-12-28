@@ -435,7 +435,7 @@ class ProviderHttpService private constructor(
 
         val request = okhttp3.Request.Builder()
             .url(fullUrl)
-            .apply { for ((k, v) in effectiveHeaders) { header(k, v) } }
+            .apply { for ((k, v) in effectiveHeaders) { header(k, sanitizeHeaderValue(k, v)) } }
             .build()
         val clientBuilder = app.baseClient.newBuilder()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
@@ -808,13 +808,20 @@ class ProviderHttpService private constructor(
             val solveTargetUrl = result.finalUrl?.takeIf { it.isNotBlank() } ?: url
             val cfBreakerDomain = extractDomain(solveTargetUrl)
 
+            // Never pop up a fullscreen CF WebView for an untrusted third-party embed host
+            // fetched with rewriteDomain=false (e.g. a dead mirror during parallel PHASE 2
+            // extraction). Provider pages and trusted embed domains still get full CF solve.
+            val isPrimaryOrTrustedHost = rewriteDomain ||
+                SessionProvider.areSameRegistrableDomain(cfBreakerDomain, sessionState.domain) ||
+                config.trustedDomains.any { cfBreakerDomain.contains(it, ignoreCase = true) }
+
             // Circuit open: this domain has failed CF-solve repeatedly and recently — don't
             // launch another 30-120s WebView session that's almost certainly going to fail too.
             if (DomainCircuitBreaker.isOpen(cfBreakerDomain)) {
                 return doc
             }
 
-            if (config.webViewEnabled) {
+            if (config.webViewEnabled && isPrimaryOrTrustedHost) {
                 ProviderLogger.w(TAG_PROVIDER_HTTP, "getDocument", "CF blocked - WebView fallback queueing",
                     "url" to solveTargetUrl.take(80))
 
@@ -1024,7 +1031,7 @@ class ProviderHttpService private constructor(
 
             val headerBuilder = okhttp3.Headers.Builder()
             for ((k, v) in headers) {
-                headerBuilder.add(k, v)
+                headerBuilder.add(k, sanitizeHeaderValue(k, v))
             }
 
             val okRequest = okhttp3.Request.Builder()
@@ -1218,7 +1225,7 @@ class ProviderHttpService private constructor(
 
             val headerBuilder = okhttp3.Headers.Builder()
             for ((k, v) in headers) {
-                headerBuilder.add(k, v)
+                headerBuilder.add(k, sanitizeHeaderValue(k, v))
             }
 
             val okRequest = okhttp3.Request.Builder()
@@ -1684,6 +1691,72 @@ class ProviderHttpService private constructor(
 
                 ProviderHttpService(config, sessionStore, cfBypassEngine, videoSnifferEngine, navigationEngine, domainManager, cookieManager, parser, chromiumFetcher)
             }
+        }
+
+        /**
+         * Creates a lightweight, WebView-disabled [ProviderHttpService] for shared extractors
+         * invoked from a plugin ClassLoader whose own [BaseProvider.httpService] has not been
+         * lazily initialized yet.
+         */
+        fun createForExtractors(
+            context: Context,
+            activityProvider: () -> android.app.Activity?
+        ): ProviderHttpService {
+            val noopParser = object : ParserInterface {
+                override fun parseMainPage(doc: Document) = emptyList<ParserInterface.ParsedItem>()
+                override fun parseSearch(doc: Document) = emptyList<ParserInterface.ParsedItem>()
+                override fun parseLoadPage(doc: Document, url: String): ParserInterface.ParsedLoadData? = null
+                override fun parseLoadPageData(doc: Document, url: String): ParserInterface.ParsedLoadData? = null
+                override fun parseEpisodes(doc: Document, seasonNum: Int?) = emptyList<ParserInterface.ParsedEpisode>()
+                override fun extractWatchServersUrls(doc: Document) = emptyList<String>()
+                override fun getSearchUrl(domain: String, query: String) = "$domain/?s=$query"
+            }
+            return create(
+                context = context,
+                config = ProviderConfig(
+                    name = "__SharedExtractors__",
+                    fallbackDomain = "localhost",
+                    githubConfigUrl = "",
+                    syncWorkerUrl = "",
+                    webViewEnabled = false,
+                    skipHeadless = true,
+                ),
+                parser = noopParser,
+                activityProvider = activityProvider,
+            )
+        }
+
+        /**
+         * OkHttp's `Headers.Builder.add()` throws `IllegalArgumentException` on any character
+         * outside printable ASCII (`0x20..0x7E` + `\t`). Arabic watch URLs used as `Referer`
+         * (e.g. `https://cimaa4u.live/watch/فيلم-...`) crash before hitting the network unless
+         * percent-encoded to ASCII first.
+         */
+        internal fun sanitizeHeaderValue(name: String, value: String): String {
+            var needsSanitize = false
+            for (ch in value) {
+                val code = ch.code
+                if (code != 0x09 && (code < 0x20 || code > 0x7E)) {
+                    needsSanitize = true
+                    break
+                }
+            }
+            if (!needsSanitize) return value
+
+            val sb = StringBuilder(value.length + 16)
+            for (ch in value) {
+                val code = ch.code
+                if (code == 0x09 || (code in 0x20..0x7E)) {
+                    sb.append(ch)
+                } else if (name.equals("Referer", ignoreCase = true) || name.equals("Origin", ignoreCase = true)) {
+                    for (b in ch.toString().toByteArray(Charsets.UTF_8)) {
+                        sb.append('%')
+                        sb.append(((b.toInt() ushr 4) and 0xF).toString(16).uppercase())
+                        sb.append((b.toInt() and 0xF).toString(16).uppercase())
+                    }
+                }
+            }
+            return sb.toString()
         }
     }
 }

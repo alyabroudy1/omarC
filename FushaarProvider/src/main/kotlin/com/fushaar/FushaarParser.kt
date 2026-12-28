@@ -97,22 +97,31 @@ class FushaarParser : NewBaseParser() {
     }
 
     override fun extractWatchServersUrls(doc: Document): List<String> {
-        val urls = mutableListOf<String>()
+        val embedUrls = mutableListOf<String>()
+        val downloadUrls = mutableListOf<String>()
+
+        fun classifyAndAdd(raw: String) {
+            val value = raw.trim()
+            if (!value.startsWith("http://") && !value.startsWith("https://")) return
+            val lower = value.lowercase()
+            val isDownloadPage = lower.endsWith("/download") ||
+                lower.contains("/dl/") ||
+                Regex("""https?://[^/]+/d/[a-z0-9]+""").matches(lower)
+            if (isDownloadPage) {
+                downloadUrls.add(value)
+            } else {
+                embedUrls.add(value)
+            }
+        }
 
         doc.select("ul#watch li[data-index]").forEach { li ->
-            val value = li.attr("data-index").trim()
-            if (value.startsWith("http://") || value.startsWith("https://")) {
-                urls.add(value)
-            }
+            classifyAndAdd(li.attr("data-index"))
         }
 
         doc.select("ul#watch iframe[src], iframe[src]").forEach { iframe ->
-            val value = iframe.attr("src").trim()
-            if (value.startsWith("http://") || value.startsWith("https://")) {
-                urls.add(value)
-            }
+            classifyAndAdd(iframe.attr("src"))
         }
 
-        return urls.distinct()
+        return (if (embedUrls.isNotEmpty()) embedUrls else downloadUrls).distinct()
     }
 }

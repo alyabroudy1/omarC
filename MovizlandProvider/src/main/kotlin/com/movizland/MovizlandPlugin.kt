@@ -5,7 +5,6 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import android.content.Context
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.android.ActivityProvider
-import com.cloudstream.shared.extractors.ByseExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 
 @CloudstreamPlugin
@@ -19,11 +18,8 @@ class MovizlandPlugin : Plugin() {
             ActivityProvider.setActivity(context)
         }
 
-        // Register extractors
+        // Register shared extractors (includes Bysesukior, MP4Plus, Anafast, Voe, Vidara, Hgcloud, ...)
         registerSharedExtractors()
-        // Movizland server hosts not covered by the shared list
-        registerExtractorAPI(ByseExtractor("bysesukior.com", "Bysesukior"))
-        registerExtractorAPI(Mp4PlusLandExtractor())
 
         // Register provider
         registerMainAPI(Movizland())

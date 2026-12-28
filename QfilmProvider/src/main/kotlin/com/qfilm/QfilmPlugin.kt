@@ -5,7 +5,6 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import android.content.Context
 import com.cloudstream.shared.android.PluginContext
 import com.cloudstream.shared.android.ActivityProvider
-import com.cloudstream.shared.extractors.LiiivideoExtractor
 import com.cloudstream.shared.extractors.registerSharedExtractors
 
 @CloudstreamPlugin
@@ -19,11 +18,8 @@ class QfilmPlugin : Plugin() {
             ActivityProvider.setActivity(context)
         }
 
-        // Register extractors
+        // Register shared extractors (includes Liiivideo, MP4Plus, VidSpeed, Hotcima, Anafast, Vidara, ...)
         registerSharedExtractors()
-        registerExtractorAPI(LiiivideoExtractor("https://liiivideo.com", "Liiivideo"))
-        registerExtractorAPI(Mp4PlusExtractor())
-        registerExtractorAPI(VidSpeedExtractor())
 
         // Register provider
         registerMainAPI(Qfilm())

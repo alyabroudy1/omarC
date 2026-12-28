@@ -54,10 +54,11 @@ fun Plugin.registerSharedExtractors() {
     // Byse clones seen on EgyDead (same /e/ + api/videos AES-GCM backend)
     registerExtractorAPI(ByseExtractor("bysekoze.com", "Bysekoze"))
     registerExtractorAPI(ByseExtractor("byseraguci.com", "Byseraguci"))
-    // Byse clone seen on Wecima (same scheme)
+    // Byse clone seen on Wecima / Movizland (same scheme)
     registerExtractorAPI(ByseExtractor("byselapuix.com", "Byselapuix"))
+    registerExtractorAPI(ByseExtractor("bysesukior.com", "Bysesukior"))
 
-    // Video hosts used by the Arabic VOD providers (Cima4u, Fushaar, Movizland, ...)
+    // Video hosts used by the Arabic VOD providers (Cima4u, Fushaar, Movizland, Qfilm, ...)
     // Registered here so they take priority over the built-in raw-app versions and
     // route all requests through ProviderHttpService (host-isolated cookies + CF).
     registerExtractorAPI(VinovoExtractor())
@@ -67,6 +68,8 @@ fun Plugin.registerSharedExtractors() {
     registerExtractorAPI(PlaymogoExtractor())
     registerExtractorAPI(HotcimaExtractor())
     registerExtractorAPI(AnafastExtractor())
+    registerExtractorAPI(Mp4PlusExtractor())
+    registerExtractorAPI(VidSpeedExtractor())
 
     // EarnVids and its proxies
     registerExtractorAPI(EarnVidsExtractor())
@@ -129,6 +132,7 @@ fun Plugin.registerSharedExtractors() {
     // AlbaPlayer (AlbaPlayerControl base64 / Clappr.Player M3U8 extraction)
     registerExtractorAPI(AlbaPlayerExtractor())
 
-    // Liiivideo (Playerjs HLS extraction from vipserver.liiivideo.com)
+    // Liiivideo (Playerjs HLS extraction from vipserver.liiivideo.com & liiivideo.com)
     registerExtractorAPI(LiiivideoExtractor())
+    registerExtractorAPI(LiiivideoExtractor("https://liiivideo.com", "Liiivideo"))
 }

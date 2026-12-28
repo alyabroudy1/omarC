@@ -35,10 +35,13 @@ class EdnPlayerExtractor : ExtractorApi() {
             Log.w("[EgyBest]", "ProviderHttpService not initialized")
             return
         }
+        val effectiveReferer = referer?.takeIf { it.isNotBlank() } ?: "https://egybesttv.click/"
         val html = try {
-            http.getDocument(url, headers = buildMap {
-                referer?.let { put("Referer", it) }
-            })?.html()
+            http.getDocument(
+                url,
+                headers = mapOf("Referer" to effectiveReferer),
+                rewriteDomain = false
+            )?.html()
         } catch (e: Exception) {
             Log.w("[EgyBest]", "httpService fetch failed: ${e.message}")
             null

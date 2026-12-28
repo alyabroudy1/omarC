@@ -1,5 +1,6 @@
-package com.qfilm
+package com.cloudstream.shared.extractors
 
+import android.util.Log
 import com.cloudstream.shared.service.ProviderHttpServiceHolder
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorApi
@@ -11,11 +12,13 @@ import com.lagradost.cloudstream3.utils.getQualityFromName
 import com.lagradost.cloudstream3.utils.newExtractorLink
 
 /**
- * MP4Plus serves a plain jwplayer setup block with direct MP4 sources.
+ * MP4Plus (mp4plus.org) serves a plain jwplayer setup block with direct MP4/M3U8 sources.
+ * Shared across Qfilm, Movizland, Fushaar, and other Arabic VOD providers.
  */
-class Mp4PlusExtractor : ExtractorApi() {
-    override val name = "MP4Plus"
-    override val mainUrl = "https://mp4plus.org"
+class Mp4PlusExtractor(
+    override val mainUrl: String = "https://mp4plus.org",
+    override val name: String = "MP4Plus"
+) : ExtractorApi() {
     override val requiresReferer = true
 
     override suspend fun getUrl(
@@ -24,12 +27,23 @@ class Mp4PlusExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val http = ProviderHttpServiceHolder.getInstance() ?: return
-        val html = http.getDocument(
-            url,
-            headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
-            rewriteDomain = false
-        )?.html()?.replace("\\/", "/") ?: return
+        val tag = "[$name]"
+        val http = ProviderHttpServiceHolder.getInstance()
+        if (http == null) {
+            Log.w(tag, "ProviderHttpService not initialized")
+            return
+        }
+        val html = try {
+            http.getDocument(
+                url,
+                headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
+                rewriteDomain = false
+            )?.html()?.replace("\\/", "/")
+        } catch (e: Exception) {
+            Log.w(tag, "httpService fetch failed: ${e.message}")
+            null
+        } ?: return
+
         val labelRegex = Regex("""label\s*:\s*["']([^"']+)["']""")
         val sourceRegex = Regex("""\{[^{}]*?file\s*:\s*["']([^"']+)["'][^{}]*?\}""", RegexOption.DOT_MATCHES_ALL)
         val sources = sourceRegex.findAll(html).mapNotNull { match ->
@@ -43,16 +57,18 @@ class Mp4PlusExtractor : ExtractorApi() {
                 .toList()
         }
 
-        emitSources(name, sources, referer ?: "$mainUrl/", callback)
+        emitDirectOrM3u8(name, sources, referer ?: "$mainUrl/", callback)
     }
 }
 
 /**
- * VidSpeed hides its jwplayer setup inside a packed eval() script.
+ * VidSpeed (vidspeeds.org) hides its jwplayer setup inside a packed eval() script.
+ * Shared across Qfilm, Fushaar, and other Arabic VOD providers.
  */
-class VidSpeedExtractor : ExtractorApi() {
-    override val name = "VidSpeed"
-    override val mainUrl = "https://vidspeeds.org"
+class VidSpeedExtractor(
+    override val mainUrl: String = "https://vidspeeds.org",
+    override val name: String = "VidSpeed"
+) : ExtractorApi() {
     override val requiresReferer = true
 
     override suspend fun getUrl(
@@ -61,12 +77,23 @@ class VidSpeedExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val http = ProviderHttpServiceHolder.getInstance() ?: return
-        val html = http.getDocument(
-            url,
-            headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
-            rewriteDomain = false
-        )?.html()?.replace("\\/", "/") ?: return
+        val tag = "[$name]"
+        val http = ProviderHttpServiceHolder.getInstance()
+        if (http == null) {
+            Log.w(tag, "ProviderHttpService not initialized")
+            return
+        }
+        val html = try {
+            http.getDocument(
+                url,
+                headers = mapOf("Referer" to (referer ?: "$mainUrl/")),
+                rewriteDomain = false
+            )?.html()?.replace("\\/", "/")
+        } catch (e: Exception) {
+            Log.w(tag, "httpService fetch failed: ${e.message}")
+            null
+        } ?: return
+
         val packedRegex = Regex(
             """eval\(function\(p,a,c,k,e,d\).+?split\(\s*['"]\|['"]\s*\)\s*\)\s*\)""",
             RegexOption.DOT_MATCHES_ALL
@@ -77,15 +104,16 @@ class VidSpeedExtractor : ExtractorApi() {
                 JsUnpacker(packed.value).unpack()?.replace("\\/", "/")?.let { add(it) }
             }
         }
-        val fileRegex = Regex("""file\s*:\s*["'](https?://[^"']+\.m3u8[^"']*)["']""")
+        val fileRegex = Regex("""file\s*:\s*["'](https?://[^"']+\.(?:m3u8|mp4)[^"']*)["']""")
         val sources = candidates
             .flatMap { text -> fileRegex.findAll(text).map { it.groupValues[1] to "" }.toList() }
             .distinctBy { it.first }
-        emitSources(name, sources, referer ?: "$mainUrl/", callback)
+
+        emitDirectOrM3u8(name, sources, referer ?: "$mainUrl/", callback)
     }
 }
 
-private suspend fun emitSources(
+private suspend fun emitDirectOrM3u8(
     name: String,
     sources: List<Pair<String, String>>,
     referer: String,
@@ -105,7 +133,7 @@ private suspend fun emitSources(
             callback(
                 newExtractorLink(
                     source = name,
-                    name = name,
+                    name = if (label.isNotBlank()) "$name $label" else name,
                     url = linkUrl,
                     type = ExtractorLinkType.VIDEO
                 ) {
